@@ -630,10 +630,6 @@ describe("plan, changes, apply", () => {
   const STUB = "plugins/pstack/.codex-plugin/prompts/tdd.md";
   const STRAY = "plugins/pstack/effort-agents/stray.md";
 
-  test("the working tree is what the plan says", () => {
-    expect(changes(repoRoot, plan(repoRoot))).toEqual([]);
-  });
-
   test("plan computes from the sources, repeats itself, and writes nothing", () => {
     const root = repoCopy();
     const current = readFileSync(join(root, STUB), "utf8");

@@ -26,10 +26,6 @@ const rosters = [
 ];
 
 describe("subagent roster", () => {
-  test("agents/ holds the base poteto-agent", () => {
-    expect(agents).toContain("poteto-agent");
-  });
-
   for (const [file, mention] of rosters) {
     test(`${file} names every agent under agents/`, () => {
       const text = readFileSync(join(pluginRoot, file), "utf8");

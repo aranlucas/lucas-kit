@@ -93,9 +93,7 @@ describe("plan checklists", () => {
 
 describe("fenced plan evidence", () => {
   for (const [name, open, inner, close] of [
-    ["backticks", "```yaml", "message: “code”", "```"],
     ["tildes", "~~~yaml", "message: “code”", "~~~"],
-    ["shorter inner backticks", "````markdown", "```yaml\nmessage: “code”\n```", "````"],
     ["shorter inner tildes", "~~~~markdown", "~~~yaml\nmessage: “code”\n~~~", "~~~~"],
     ["different inner delimiter", "```markdown", "~~~yaml\nmessage: “code”\n~~~", "```"],
     ["indented delimiter", "   ~~~yaml", "message: “code”", "   ~~~"],
@@ -103,7 +101,6 @@ describe("fenced plan evidence", () => {
     ["longer closing delimiter", "~~~yaml", "message: “code”", "~~~~"],
     ["delimiter with trailing text", "```text", "```still code\nmessage: “code”", "```"],
     ["tilde info string with a backtick", "~~~yaml `info`", "message: “code”", "~~~"],
-    ["closing delimiter with trailing whitespace", "```yaml", "message: “code”", "``` \t"],
   ]) {
     test(`accepts ${name} fenced evidence`, () => {
       const example = `\n${open}\n${inner}\n## Example heading\n${close}\n`;

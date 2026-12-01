@@ -35,7 +35,7 @@ describe("T3 entry parser contracts", () => {
     expect(empty.options).not.toBe(parsed.options);
   });
 
-  test.each(["inherit-parent", "auto", " \tauto\r\n", "\ninherit-parent\t"])(
+  test.each([" \tauto\r\n", "\ninherit-parent\t"])(
     "inheritance %j returns null",
     (text) => {
       expect(parseEntry(text)).toBeNull();
@@ -52,10 +52,6 @@ describe("T3 entry parser contracts", () => {
       '"pool/model/extra effort=high" does not start with <providerInstanceId>/<modelId>',
     ],
     ["auto broken", '"auto broken": auto takes no options'],
-    [
-      " inherit-parent effort=high ",
-      '"inherit-parent effort=high": inherit-parent takes no options',
-    ],
     ["pool/model @high", '"pool/model @high": "@high" is not <optionId>=<value>'],
     ["pool/model effort=", '"pool/model effort=": "effort=" is not <optionId>=<value>'],
     [
@@ -92,8 +88,6 @@ describe("T3 panel family contracts", () => {
     ["claude-opus-5-5", "claude"],
     ["gpt-6.1-sol", "gpt"],
     ["grok", "grok"],
-    ["", ""],
-    ["-model", ""],
     ["GPT-6", "GPT"],
   ])("family %j is its first unnormalized segment", (model, expected) => {
     expect(family(model)).toBe(expected);

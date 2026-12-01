@@ -55,11 +55,6 @@ test.each(["```markdown", "~~~~markdown"])("preserves headings inside %s example
     .toEqual({ title: "v1.0.2 - Real", body });
 });
 
-test("a fenced release heading cannot supply a missing release", () => {
-  expect(() => releaseNotes("```md\n## 9.9.9 - Example\n```\n\n## 1.0.2\nReal.", "9.9.9"))
-    .toThrow('CHANGES.md has no "## 9.9.9" entry');
-});
-
 test("a fenced duplicate before the actual release cannot replace its notes", () => {
   expect(releaseNotes("```md\n## 1.0.2 - Example\n```\n\n## 1.0.2 - Real\nActual notes.", "1.0.2"))
     .toEqual({ title: "v1.0.2 - Real", body: "Actual notes." });

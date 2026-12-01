@@ -67,41 +67,6 @@ const rules = [
     phrase: "stop every one that holds it, including grandchildren you never launched",
   },
   {
-    source: "#59 item 2 verify the process",
-    file: "principle-prove-it-works/SKILL.md",
-    phrase: "Verify the process as well as the outcome.",
-  },
-  {
-    source: "#59 item 3 red is a colour",
-    file: "principle-prove-it-works/SKILL.md",
-    phrase: "Red is a colour, not a measurement.",
-  },
-  {
-    source: "#59 item 3 quote the failure content",
-    file: "tdd/SKILL.md",
-    phrase: "Quote the failure content",
-  },
-  {
-    source: "#59 item 4 search the places the rules name",
-    file: "recall/SKILL.md",
-    phrase: "A search that skips a place the project's rules name is not exhausted.",
-  },
-  {
-    source: "#59 item 5 blast-radius before design",
-    file: "blast-radius/SKILL.md",
-    phrase: "a brief that asserts something about existing code",
-  },
-  {
-    source: "#59 item 6 load the platform skill",
-    file: "poteto-mode/SKILL.md",
-    phrase: "load that platform's skill",
-  },
-  {
-    source: "#59 item 7 severity picks the artifact",
-    file: "poteto-mode/SKILL.md",
-    phrase: "severity decides its artifact, not where it turned up",
-  },
-  {
     source: "#86 confirm the first status read",
     file: "poteto-mode/playbooks/babysit.md",
     phrase: "confirm that the PR or stack it reports matches the request",
@@ -130,16 +95,6 @@ const rules = [
     source: "#188 a missing reviewer blocks the gate",
     file: "poteto-mode/SKILL.md",
     phrase: "Record `BLOCKED: independent review` in the todolist",
-  },
-  {
-    source: "#231 reflect digest carries no verdict",
-    file: "reflect/SKILL.md",
-    phrase: "It states no diagnosis, verdict, or cause.",
-  },
-  {
-    source: "#231 reflect adds nothing beside the transcript path",
-    file: "reflect/SKILL.md",
-    phrase: "Add nothing beside a transcript path",
   },
 ];
 

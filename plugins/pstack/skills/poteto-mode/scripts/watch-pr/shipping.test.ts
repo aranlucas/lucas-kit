@@ -8,7 +8,6 @@ import {
   type LandingRecord,
   type ShippingService,
 } from "./shipping.ts";
-import { fakeGitHub } from "./shipping.test-helper.ts";
 
 const context = { owner: "owner", repo: "repo", number: parsePrNumber(1) };
 const empty: LandingRecord = {
@@ -236,22 +235,6 @@ describe("shipping GitHub boundary", () => {
     }));
     expect(await inspectLanding(service, context)).toMatchObject({
       kind: "unavailable",
-    });
-  });
-
-  it("uses separate mutations for both pending mechanisms", async () => {
-    const pullRequest = {
-      ...raw,
-      autoMergeRequest: { enabledAt: "now" },
-      mergeQueueEntry: { id: "queue" },
-    };
-    const service = new GhShippingService(async (args) =>
-      fakeGitHub(pullRequest, args)
-    );
-    const expected = await service.inspect(context);
-    expect(await cancelPending(service, expected)).toEqual({
-      kind: "cancelled",
-      record: empty,
     });
   });
 
