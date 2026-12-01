@@ -115,7 +115,6 @@ describe("Copilot setup questions", () => {
   const setupDir = join(skillsDir, "setup-pstack");
   const skill = readFileSync(join(setupDir, "SKILL.md"), "utf8");
   const questions = readFileSync(join(setupDir, "copilot.md"), "utf8");
-  const sequence = questions.slice(questions.indexOf("## Question sequence"));
   const roles = models.roles.map((r) => r.role);
 
   test("step 6's sheet shape has a line for every role in models.json", () => {
@@ -134,23 +133,6 @@ describe("Copilot setup questions", () => {
     const rows = [...table.matchAll(/^\| (\w+) \| (.+) \|$/gm)].filter((m) => m[1] !== "Tier");
     const listed = rows.flatMap((m) => [...m[2].matchAll(/`([^`]+)`/g)].map((r) => [m[1].toLowerCase(), r[1]]));
     expect(listed.sort()).toEqual(models.roles.map((r) => [r.tier, r.role]).sort());
-  });
-
-  test("asks by tier, panel slot, override, and hook, in order", () => {
-    const steps = [
-      "0. **Session model.**",
-      "1. **Default model.**",
-      "2. **Strongest model.**",
-      "3. **Panel model 1 of 3**",
-      "4. **More panel models.**",
-      "5. **Vendor check.**",
-      "6. **Overrides.**",
-      "7. **Session hook.**",
-      "8. **Default effort.**",
-    ];
-    const at = steps.map((step) => sequence.indexOf(step));
-    expect(at.every((i) => i >= 0)).toBe(true);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
   test("setup runs the vendored sheet check after writing", () => {

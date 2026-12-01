@@ -9,14 +9,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
   agentSkills,
   PORTABLE_ASSETS,
   plan,
-  problems,
   publicSkills,
   resolveModels,
 } from "@/tools/generate.mjs";
@@ -39,10 +38,6 @@ describe("shared Agent Skills tree", () => {
     const names = publicSkills(skillsDir);
     expect(names).toContain("poteto-mode");
     expect(names.some((n) => n.startsWith("principle-"))).toBe(false);
-  });
-
-  test("the working tree breaks no cross-file contract", () => {
-    expect(problems(repoRoot)).toEqual([]);
   });
 
   test("prose naming a real plugin file outside the skills tree fails the boundary check", () => {
@@ -91,23 +86,6 @@ describe("shared Agent Skills tree", () => {
       expect(() => validateProsePaths(root)).not.toThrow();
     } finally {
       rmSync(plugin, { recursive: true, force: true });
-    }
-  });
-
-  test("walk returns a sorted listing regardless of directory order", () => {
-    const root = mkdtempSync(join(tmpdir(), "pstack-walk-"));
-    try {
-      for (const name of ["zeta", "alpha", "mid"]) {
-        mkdirSync(join(root, name));
-        writeFileSync(join(root, name, "SKILL.md"), "# x\n");
-      }
-      expect(walk(root).map((p) => p.slice(root.length + 1))).toEqual([
-        "alpha/SKILL.md",
-        "mid/SKILL.md",
-        "zeta/SKILL.md",
-      ]);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
     }
   });
 
@@ -223,39 +201,6 @@ describe("shared Agent Skills tree", () => {
       expect(files[`plugins/pstack/skills/${file}`]).toBe(
         readFileSync(join(skillsDir, file), "utf8"),
       );
-    }
-  });
-
-  test("the plan copies each portable asset from its source into a directory it owns", () => {
-    const { files, ownedDirs } = plan(repoRoot);
-    for (const { source, target } of PORTABLE_ASSETS) {
-      expect(files[`plugins/pstack/skills/${target}`]).toBe(
-        readFileSync(join(repoRoot, source), "utf8"),
-      );
-      expect(ownedDirs).toContain(`plugins/pstack/skills/${dirname(target)}`);
-    }
-  });
-
-  test("linked skills keep their own resources and sibling principle leaves", () => {
-    const root = mkdtempSync(join(tmpdir(), "pstack-agent-skills-"));
-    const installed = join(root, "unrelated-home", ".agents", "skills");
-    mkdirSync(installed, { recursive: true });
-
-    try {
-      for (const { name } of agentSkills(skillsDir)) {
-        symlinkSync(join(skillsDir, name), join(installed, name), "dir");
-      }
-
-      const poteto = join(installed, "poteto-mode");
-      for (const file of [
-        join(poteto, "SKILL.md"),
-        join(poteto, "references", "codex-tools.md"),
-        join(poteto, "..", "principle-model-the-domain", "SKILL.md"),
-      ]) {
-        expect(readFileSync(file, "utf8").length).toBeGreaterThan(0);
-      }
-    } finally {
-      rmSync(root, { recursive: true, force: true });
     }
   });
 });

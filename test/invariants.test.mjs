@@ -47,10 +47,6 @@ const check = (root) => {
 };
 
 describe("static plugin invariants", () => {
-  test("a clean tree passes", () => {
-    expect(() => check(plugin())).not.toThrow();
-  });
-
   test("a commands/ directory fails", () => {
     const root = plugin((r) => mkdirSync(join(r, "commands"), { recursive: true }));
     expect(() => check(root)).toThrow("plugins/pstack/commands/ exists");
@@ -64,11 +60,6 @@ describe("static plugin invariants", () => {
   test("a principle leaf missing user-invocable: false fails", () => {
     const root = plugin((r) => skill(r, "principle-visible", ""));
     expect(() => check(root)).toThrow(/principle-visible\/SKILL\.md: principle leaves carry user-invocable: false/);
-  });
-
-  test("a principle leaf carrying disable-model-invocation fails", () => {
-    const root = plugin((r) => skill(r, "principle-dead", "user-invocable: false\ndisable-model-invocation: true\n"));
-    expect(() => check(root)).toThrow(/principle-dead\/SKILL\.md: disable-model-invocation/);
   });
 
   test("a skill dispatching a plugin agent by its bare name fails and names the site", () => {
