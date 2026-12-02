@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WatchDeadline } from "./deadline.ts";
-import { WatcherQueryError } from "./github.ts";
+import { WatcherQueryError } from "./types.ts";
 import {
   applyQueueSnapshot,
   assessGitHubMerge,

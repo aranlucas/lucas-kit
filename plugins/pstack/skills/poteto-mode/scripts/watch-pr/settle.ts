@@ -1,4 +1,4 @@
-import { WatcherQueryError } from "./github.ts";
+import { WatcherQueryError } from "./types.ts";
 import { nullableText, object, text, type LandingRevision } from "./landing.ts";
 import type { WatchClock } from "./policy.ts";
 import type * as T from "./types.ts";

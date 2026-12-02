@@ -6,12 +6,7 @@ import {
   InvalidArgumentError,
   Option,
 } from "commander";
-import {
-  GhGitHubReader,
-  WatcherQueryError,
-  discoverStack,
-  resolveContext,
-} from "./github.ts";
+import { GhGitHubReader, discoverStack, resolveContext } from "./github.ts";
 import {
   NO_CHECKS_CONFIRM_SECONDS,
   runQueued,
@@ -23,7 +18,7 @@ import {
 } from "./policy.ts";
 import { renderJson, renderPretty } from "./render.ts";
 import type * as T from "./types.ts";
-import { nonEmpty, parsePrNumber } from "./types.ts";
+import { nonEmpty, parsePrNumber, WatcherQueryError } from "./types.ts";
 export interface CliOptions {
   readonly owner: string | null;
   readonly repo: string | null;

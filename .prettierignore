@@ -1,0 +1,2 @@
+# PR watcher sources use the pinned upstream Prettier in the scripts CI job.
+plugins/pstack/skills/poteto-mode/scripts/watch-pr/

@@ -280,6 +280,20 @@ export type QueryFailure =
       readonly detail: string;
       readonly rawValue: string;
     };
+export class WatcherQueryError extends Error {
+  readonly failure: QueryFailure;
+  constructor(failure: QueryFailure) {
+    super(failure.detail);
+    this.name = "WatcherQueryError";
+    this.failure = failure;
+  }
+}
+export class ChecksUnavailable extends WatcherQueryError {
+  constructor(detail: string) {
+    super({ kind: "checks-unavailable", retryable: true, detail });
+    this.name = "ChecksUnavailable";
+  }
+}
 export type WaitReason =
   | {
       readonly kind: "pending-checks";

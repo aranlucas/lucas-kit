@@ -1,14 +1,9 @@
 import { landingRevision } from "./landing.ts";
-import {
-  ChecksUnavailable,
-  WatcherQueryError,
-  resolveChecks,
-  resolveReviewThreads,
-} from "./github.ts";
+import { resolveChecks, resolveReviewThreads } from "./github.ts";
 import { DeadlineExceeded, type WatchDeadline } from "./deadline.ts";
 import { reviewSettler, settleWait, type ReviewSettler } from "./settle.ts";
 import type * as T from "./types.ts";
-import { nonEmpty } from "./types.ts";
+import { ChecksUnavailable, nonEmpty, WatcherQueryError } from "./types.ts";
 export function assessGitHubMerge(args: {
   readonly mergeStateStatus: T.MergeStateStatus;
   readonly headRollupState: T.RollupState;
