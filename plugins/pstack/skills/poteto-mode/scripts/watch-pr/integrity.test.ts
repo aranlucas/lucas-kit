@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DeadlineExceeded, WatchDeadline } from "./deadline.ts";
 import { fakeReader, pendingCheck, failedCheck } from "./fakes.test-helper.ts";
 import type { FakeReaderOptions } from "./fakes.test-helper.ts";
-import { orderStack, parsePullRequest, WatcherQueryError } from "./github.ts";
+import { orderStack, parsePullRequest } from "./github.ts";
+import { WatcherQueryError } from "./types.ts";
 import {
   flag,
   nullableText,

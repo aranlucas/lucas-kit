@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WatchDeadline } from "./deadline.ts";
+import { ChecksUnavailable, WatcherQueryError } from "./types.ts";
 import {
-  ChecksUnavailable,
-  WatcherQueryError,
   buildReviewThreads,
   discoverStack,
   mapRollupNode,

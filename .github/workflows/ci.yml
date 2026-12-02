@@ -34,6 +34,12 @@ jobs:
           require-lockfile: true
       - name: Lint first-party runtime code and Pi session fixtures
         run: pnpm lint:runtime
+      - name: Check the PR watcher runtime dependency graph
+        run: >-
+          pnpm exec oxlint --no-ignore --import-plugin
+          --config tools/watch-pr-imports.oxlintrc.json
+          --tsconfig plugins/pstack/skills/poteto-mode/scripts/watch-pr/tsconfig.json
+          plugins/pstack/skills/poteto-mode/scripts/watch-pr
       - name: Check generated files and plugin invariants
         run: pnpm generate:check
       - name: Tool and invariant fixture tests

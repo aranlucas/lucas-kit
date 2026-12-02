@@ -1,5 +1,4 @@
-import { WatcherQueryError } from "./github.ts";
-import { parsePrNumber, type PrContext } from "./types.ts";
+import { parsePrNumber, WatcherQueryError, type PrContext } from "./types.ts";
 
 export interface LandingRevision {
   readonly context: PrContext;

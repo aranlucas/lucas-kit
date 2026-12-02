@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { main } from "./cli.ts";
 import { WatchDeadline } from "./deadline.ts";
 import { fakeReader, type FakeReaderOptions } from "./fakes.test-helper.ts";
-import { WatcherQueryError } from "./github.ts";
+import { WatcherQueryError } from "./types.ts";
 import { runSimple } from "./policy.ts";
 import { renderPretty } from "./render.ts";
 import {
