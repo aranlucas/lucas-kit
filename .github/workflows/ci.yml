@@ -110,20 +110,13 @@ jobs:
         with:
           runtime: node@26
           require-lockfile: true
-      - name: Fetch the pinned upstream trees once for all dry runs
+      - name: Clone upstream once for all dry runs
         run: |
           set -euo pipefail
-          mirror="$RUNNER_TEMP/upstream.git"
           remote=$(jq -er '.remote' tools/upstream.json)
-          pins=$(jq -er '[.components[].sha] | unique | .[]' tools/upstream.json)
-          refs=()
-          while IFS= read -r pin; do
-            [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
-            refs+=("$pin:refs/heads/pin-$pin")
-          done <<< "$pins"
-          git init --bare -q "$mirror"
-          git -C "$mirror" fetch --quiet --depth=1 --no-tags -- "$remote" "${refs[@]}"
-          git -C "$mirror" symbolic-ref HEAD "${refs[0]#*:}"
+          mirror="$RUNNER_TEMP/upstream.git"
+          git clone --bare --no-tags -- "$remote" "$mirror"
+          git -C "$mirror" config uploadpack.allowFilter true
           git config --global url."file://$mirror".insteadOf "$remote"
       # A dry-run sync to the SHA already pinned compares the port with
       # upstream as it stands, and fails on a fork tools/forks.json lacks or
