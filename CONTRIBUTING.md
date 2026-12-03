@@ -66,6 +66,15 @@ The [CI workflow](.github/workflows/ci.yml) is authoritative for pinned tools an
 
 Maintainer CLI entry points use `import.meta.main`; `test/cli-entrypoints.test.mjs` covers execution through symlinks, inert imports, and failure propagation. Preserve those contracts when changing tools.
 
+To reproduce the root fixture step on Linux, use Node.js 26, run the frozen install, then run:
+
+```shell
+PI_PACKAGE_DIR="$PWD/node_modules/@earendil-works/pi-coding-agent" \
+  PSTACK_REQUIRE_PNPM_SKILLS=1 PSTACK_PI_REQUIRE_CATALOG=1 PSTACK_PI_REQUIRE_RUNTIME=1 pnpm test
+```
+
+Use an ordinary user for the permission fixtures. In Docker, add `--init` so terminated child processes get reaped as they do on the hosted runner. For the separate Markdown links job, run the workflow's pinned Lychee container directly from the Docker host with `GITHUB_WORKSPACE` set to the checkout.
+
 If changing inherited Pi code or `pi-tools.md`, run `pnpm typecheck:pi` against the external Pi version selected in CI, plus `test/pi/catalog.test.mjs` and `test/pi/runtime.test.mjs`. `PI_PACKAGE_DIR` selects an explicit installation; [tools/pi-package.mjs](tools/pi-package.mjs) defines other search locations. The development Pi dependency and CI's external compatibility target can differ; consult the manifest and workflow rather than assuming one version.
 
 If changing `skills/poteto-mode/scripts/`, run its separate frozen install, `pnpm typecheck`, and `pnpm test` from that directory. CI also checks its upstream Prettier settings with `pnpm dlx prettier@3.6.2 --check .`; preserve the documented exclusions in `.prettierignore`.
