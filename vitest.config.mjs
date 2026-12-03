@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -5,8 +6,7 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.mjs"],
     environment: "node",
-    // Files share subprocess fixtures and filesystem contracts. Keep ordering predictable.
-    fileParallelism: false,
+    maxWorkers: Math.min(4, availableParallelism()),
     testTimeout: 5_000,
     hookTimeout: 5_000,
   },
