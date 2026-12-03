@@ -110,6 +110,14 @@ jobs:
         with:
           runtime: node@26
           require-lockfile: true
+      - name: Clone upstream once for all dry runs
+        run: |
+          set -euo pipefail
+          remote=$(jq -er '.remote' tools/upstream.json)
+          mirror="$RUNNER_TEMP/upstream.git"
+          git clone --bare --no-tags -- "$remote" "$mirror"
+          git -C "$mirror" config uploadpack.allowFilter true
+          git config --global url."file://$mirror".insteadOf "$remote"
       # A dry-run sync to the SHA already pinned compares the port with
       # upstream as it stands, and fails on a fork tools/forks.json lacks or
       # an entry whose path is not forked. bash ignores the exit status of a
