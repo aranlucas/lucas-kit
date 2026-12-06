@@ -33,7 +33,7 @@ permissions:
 
 Approval applies to all bundled skills and future versions of the package. For automation, commit the reviewed permission and restore dependencies with `pnpm install --frozen-lockfile`.
 
-Commit `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and the skill directories' `.gitignore` files. pnpm creates links such as `.agents/skills/pnpm-@aranlucas+kit-skills-poteto-mode` and ignores them with `pnpm-*`. The links point into `node_modules` and are recreated on installation.
+Commit `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and the skill directories' `.gitignore` files. With pnpm 12.26.0, a skill links under its own name (for example, `.agents/skills/poteto-mode`) unless the name is already taken. pnpm records the generated names in `.gitignore`. The links point into `node_modules` and are recreated on installation.
 
 ## Use
 

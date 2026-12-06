@@ -45,13 +45,13 @@ Select the skills capability for `@aranlucas/kit-skills`. Local archives use a p
 
 ```yaml
 permissions:
-  '@aranlucas/kit-skills@file:vendor/aranlucas-kit-skills-1.0.16.tgz':
+  "@aranlucas/kit-skills@file:vendor/aranlucas-kit-skills-1.0.16.tgz":
     skills: true
 ```
 
 Commit the archive, dependency manifest, lockfile, workspace configuration, and generated skill-directory `.gitignore` files. A fresh checkout restores the links with `pnpm install --frozen-lockfile`. CI must include development dependencies when it needs the skills.
 
-Links such as `pnpm-@aranlucas+kit-skills-poteto-mode` point into `node_modules`. Relative references resolve through the installed skill tree, while pnpm ignores its generated links. Start a fresh T3 thread and ask it to use `setup-pstack`, then invoke workflows by name.
+With pnpm 12.26.0, links use the skill name (`poteto-mode`) when it is available. If the name is taken, pnpm uses a package-qualified name such as `pnpm-@aranlucas+kit-skills-poteto-mode`. The links point into `node_modules`, and pnpm lists the generated names in the skill directory’s `.gitignore`. Relative references resolve through the installed skill tree. Start a fresh T3 thread and ask it to use `setup-pstack`, then invoke workflows by name.
 
 ## Update or remove
 
@@ -65,6 +65,6 @@ Build each update with a new version and filename. Copy it into `vendor/`, add t
 PSTACK_REQUIRE_PNPM_SKILLS=1 pnpm test:pnpm
 ```
 
-The tests compare every packaged resource's bytes and executable bits, then check scoped link names, approvals, sibling references, a frozen offline reinstall, and revocation. Requiring the integration test makes an older or missing pnpm fail instead of skip.
+The tests compare every packaged resource's bytes and executable bits, then check link names in clean directories, approvals, sibling references, a frozen offline reinstall, and revocation. Requiring the integration test makes an older or missing pnpm fail instead of skip.
 
 Registry releases use the [staged release workflow](../CONTRIBUTING.md#releasing). Building or vendoring an archive does not publish it; do not publish directly from the development checkout.
