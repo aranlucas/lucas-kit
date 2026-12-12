@@ -14,13 +14,13 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import sourcePackage from "../package.json" with { type: "json" };
 import { packSkills } from "@/tools/pack-skills.mjs";
 import { runPnpm } from "@/tools/pnpm.mjs";
 import { validateSkillsTree, walk } from "@/tools/validate-skills.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const sourceSkills = join(repoRoot, "plugins/pstack/skills");
-const sourcePackage = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
 const packageName = sourcePackage.name;
 const archiveName = `${packageName.replace(/^@/, "").replace("/", "-")}-${sourcePackage.version}.tgz`;
 const pnpmVersion = runPnpm(["--version"]).stdout?.trim();
@@ -30,8 +30,7 @@ const supportsSkills = major > 12 || (major === 12 && minor >= 11);
 test("the skills archive carries every resource and license without plugin runtime dependencies", () => {
   const root = mkdtempSync(join(tmpdir(), "pstack-pack-test-"));
   try {
-    // Include an installed dependency and OS metadata in a source fixture to
-    // prove that developer-local files cannot leak into the archive.
+    // Simulate a checkout after installing and building the vendored CLI.
     const fixture = join(root, "source");
     mkdirSync(fixture);
     cpSync(join(repoRoot, "package.json"), join(fixture, "package.json"));
@@ -51,6 +50,8 @@ test("the skills archive carries every resource and license without plugin runti
     const scripts = join(fixture, "plugins/pstack/skills/poteto-mode/scripts");
     mkdirSync(join(scripts, "node_modules/fixture"), { recursive: true });
     writeFileSync(join(scripts, "node_modules/fixture/local.txt"), "local");
+    mkdirSync(join(scripts, "dist"), { recursive: true });
+    writeFileSync(join(scripts, "dist/local.js"), "// local build");
     writeFileSync(join(scripts, ".DS_Store"), "local");
 
     const archive = packSkills(fixture, join(root, "output"));
@@ -58,24 +59,30 @@ test("the skills archive carries every resource and license without plugin runti
     mkdirSync(unpacked);
     execFileSync("tar", ["-xzf", archive, "-C", unpacked]);
     const packed = join(unpacked, "package");
+    /** @type {unknown} */
     const manifest = JSON.parse(readFileSync(join(packed, "package.json"), "utf8"));
-    expect(manifest.name).toBe(packageName);
-    expect(manifest.version).toBe(sourcePackage.version);
-    expect(manifest.engines).toEqual({ node: "26.x" });
-    expect(manifest.private).toBeUndefined();
-    expect(manifest.publishConfig.access).toBe("public");
+    expect(manifest).toMatchObject({
+      name: packageName,
+      version: sourcePackage.version,
+      publishConfig: { access: "public" },
+    });
+    expect(manifest).toHaveProperty("engines", { node: "26.x" });
     expect(readFileSync(join(packed, "README.md"))).toEqual(
       readFileSync(join(repoRoot, "README.md")),
     );
-    for (const key of ["dependencies", "peerDependencies", "scripts", "pi"])
-      expect(manifest[key]).toBeUndefined();
+    for (const key of ["private", "dependencies", "peerDependencies", "scripts", "pi"])
+      expect(manifest).not.toHaveProperty(key);
     const installedSkills = join(packed, "skills");
+    /** @param {string} dir */
     const resources = (dir) =>
       walk(dir)
         .map((file) => relative(dir, file))
         .filter((file) => !file.endsWith(".DS_Store"));
-    expect(resources(installedSkills)).toEqual(resources(sourceSkills));
-    for (const file of resources(sourceSkills)) {
+    const expected = resources(sourceSkills).filter(
+      (file) => !file.startsWith(join("poteto-mode", "scripts", "dist/")),
+    );
+    expect(resources(installedSkills)).toEqual(expected);
+    for (const file of expected) {
       expect(readFileSync(join(installedSkills, file))).toEqual(
         readFileSync(join(sourceSkills, file)),
       );
@@ -118,11 +125,13 @@ test.skipIf(!supportsSkills && !process.env.PSTACK_REQUIRE_PNPM_SKILLS)(
         })}\n`,
       );
       const settings = "skills:\n  dirs:\n    - .agents/skills\n    - .claude/skills\n";
+      /** @param {boolean} approved */
       const permission = (approved) =>
-        `permissions:\n  '${packageName}@file:vendor/${relative(vendor, archive)}':\n    skills: ${approved}\n`;
+        `permissions:\n  '${packageName}@file:vendor/${relative(vendor, archive)}':\n    skills: ${String(approved)}\n`;
       const workspace = join(root, "pnpm-workspace.yaml");
+      /** @param {...string} args */
       const install = (...args) => {
-        const result = runPnpm(["install", ...args], {
+        const result = runPnpm(["install", "--offline", ...args], {
           cwd: root,
           env: { ...process.env, CI: "true" },
         });
@@ -161,7 +170,7 @@ test.skipIf(!supportsSkills && !process.env.PSTACK_REQUIRE_PNPM_SKILLS)(
       }
       expect(readFileSync(join(root, "pnpm-lock.yaml"), "utf8")).toContain("integrity:");
       rmSync(join(root, "node_modules"), { recursive: true, force: true });
-      install("--offline", "--frozen-lockfile");
+      install("--frozen-lockfile");
       expect(
         readFileSync(join(root, `.agents/skills/poteto-mode/SKILL.md`)).length,
       ).toBeGreaterThan(0);
