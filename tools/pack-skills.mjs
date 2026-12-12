@@ -57,9 +57,11 @@ export function packSkills(root = repoRoot, destination = join(root, "dist")) {
   const output = resolve(destination);
   const staging = mkdtempSync(join(tmpdir(), "lucas-kit-skills-"));
   try {
+    const cliBuild = join(source, "poteto-mode", "scripts", "dist");
     cpSync(source, join(staging, "skills"), {
       recursive: true,
-      filter: (path) => !["node_modules", ".git", ".DS_Store"].includes(basename(path)),
+      filter: (path) =>
+        path !== cliBuild && !["node_modules", ".git", ".DS_Store"].includes(basename(path)),
     });
     for (const file of notices) cpSync(join(root, file), join(staging, file));
     // pnpm preserves executable resources only when the manifest lists them.
