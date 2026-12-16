@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 1.0.18 - Clarify worktree audit errors
+
+- Raise a `TypeError` when GitHub CLI returns a non-array response for the pull request list. The audit still warns and continues without PR data.
+
 ## 1.0.17 - Refresh the skills archive
 
 - Ship the accumulated skill updates and align the distribution notices for pstack, cursor-team-kit and thermos with cursor/plugins `9580c23696ac8d7abed0c166f2f9918800afb819`.

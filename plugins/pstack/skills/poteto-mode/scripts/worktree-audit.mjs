@@ -530,7 +530,7 @@ export function audit({
   );
   const prs = discover(() => {
     const list = /** @type {unknown} */ (JSON.parse(gh(GH_PR_LIST, repo)));
-    if (!Array.isArray(list)) throw new Error("gh returned JSON that is not an array");
+    if (!Array.isArray(list)) throw new TypeError("gh returned JSON that is not an array");
     if (!list.every(isPullRequest)) throw new Error("gh returned an invalid pull request record");
     return list;
   }, "gh pr list failed; PR column will be empty");
