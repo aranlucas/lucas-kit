@@ -297,11 +297,13 @@ jobs:
       # remote URL, so a contributor's PR never fails on someone else's link
       # rot. tools/validate-skills.mjs already covers the skills tree; this
       # reaches the README, CHANGES, CONTRIBUTING and the other top-level docs.
-      #
-      # Resolved with: docker buildx imagetools inspect lycheeverse/lychee:0.24.2
       - name: Check relative links and fragments
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
-            lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d \
+          archive="$RUNNER_TEMP/lychee.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-musl.tar.gz
+          echo "73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" --strip-components=1 lychee-x86_64-unknown-linux-musl/lychee
+          "$RUNNER_TEMP/lychee" \
             --offline --no-progress --include-fragments \
             --exclude-path node_modules --exclude-path .git '**/*.md'
