@@ -93,7 +93,11 @@ export function registerAgentTools(pi: ExtensionAPI, runner: AgentRunner): void 
           details: { agentId: started.agent.id, status: "running" },
         };
       }
-      const onAbort = () => void runner.stop(started.agent.id);
+      // The awaited wait() below reports the outcome; a failed stop must not
+      // surface as an unhandled rejection.
+      const onAbort = () => {
+        runner.stop(started.agent.id).catch(() => {});
+      };
       signal?.addEventListener("abort", onAbort, { once: true });
       const record = await runner
         .wait(started.agent.id)
