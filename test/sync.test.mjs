@@ -1918,6 +1918,7 @@ describe("sync CLI", () => {
       "generate.mjs",
       "model-policy.mjs",
       "plugin.mjs",
+      "release-notes.mjs",
       "runtimes.mjs",
       "validate-skills.mjs",
       "substitutions.json",
