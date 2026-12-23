@@ -24,14 +24,13 @@ The builder removes its temporary staging directory after packing and validates 
 
 ## Install in a consuming project
 
-Copy the archive into the project's `vendor/` directory. With pnpm 12.11.0 or newer, first configure `pnpm-workspace.yaml`:
+Copy the archive into the project's `vendor/` directory. With pnpm 12.11.0 or newer, first create the agent skill directories pnpm should link into:
 
-```yaml
-skills:
-  dirs:
-    - .agents/skills
-    - .claude/skills
+```shell
+mkdir -p .agents/skills .claude/skills
 ```
+
+pnpm 12.30 and newer ignore a non-empty `skills.dirs` in `pnpm-workspace.yaml`; set it in pnpm's global `config.yaml` to choose directories per machine.
 
 Install and approve the archive:
 
@@ -51,7 +50,7 @@ permissions:
 
 Commit the archive, dependency manifest, lockfile, workspace configuration, and generated skill-directory `.gitignore` files. A fresh checkout restores the links with `pnpm install --frozen-lockfile`. CI must include development dependencies when it needs the skills.
 
-With pnpm 12.26.0, links use the skill name (`poteto-mode`) when it is available. If the name is taken, pnpm uses a package-qualified name such as `pnpm-@aranlucas+kit-skills-poteto-mode`. The links point into `node_modules`, and pnpm lists the generated names in the skill directory’s `.gitignore`. Relative references resolve through the installed skill tree. Start a fresh T3 thread and ask it to use `setup-pstack`, then invoke workflows by name.
+With pnpm 12.26.0 or newer, links use the skill name (`poteto-mode`) when it is available. If the name is taken, pnpm uses a package-qualified name such as `pnpm-@aranlucas+kit-skills-poteto-mode`. The links point into `node_modules`, and pnpm lists the generated names in the skill directory’s `.gitignore`. Relative references resolve through the installed skill tree. Start a fresh T3 thread and ask it to use `setup-pstack`, then invoke workflows by name.
 
 ## Update or remove
 
@@ -65,6 +64,6 @@ Build each update with a new version and filename. Copy it into `vendor/`, add t
 PSTACK_REQUIRE_PNPM_SKILLS=1 pnpm test:pnpm
 ```
 
-The tests compare every packaged resource's bytes and executable bits, then check link names in clean directories, approvals, sibling references, a frozen offline reinstall, and revocation. Requiring the integration test makes an older or missing pnpm fail instead of skip.
+The tests compare every packaged resource's bytes and executable bits, then check link names in precreated skill directories, approvals, sibling references, a frozen offline reinstall, and revocation. Requiring the integration test makes an older or missing pnpm fail instead of skip.
 
 Registry releases use the [staged release workflow](../CONTRIBUTING.md#releasing). Building or vendoring an archive does not publish it; do not publish directly from the development checkout.
