@@ -1,7 +1,7 @@
 {
   "name": "lucas-kit",
   "displayName": "lucas-kit (no Copilot support)",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "description": "lucas-kit runs only inside T3 Code; on GitHub Copilot install pstack@pstack-claude from michael-denyer/pstack-claude.",
   "author": {
     "name": "Lucas",
@@ -10,6 +10,13 @@
   "homepage": "https://github.com/aranlucas/lucas-kit",
   "repository": "https://github.com/aranlucas/lucas-kit",
   "license": "MIT",
-  "keywords": ["pstack", "poteto-mode", "workflow", "skills", "subagents", "github-copilot"],
+  "keywords": [
+    "pstack",
+    "poteto-mode",
+    "workflow",
+    "skills",
+    "subagents",
+    "github-copilot"
+  ],
   "hooks": "hooks/copilot-hooks.json"
 }

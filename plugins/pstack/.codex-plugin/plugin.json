@@ -1,6 +1,6 @@
 {
   "name": "lucas-kit",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "description": "pstack for T3 Code on a Codex host. Subagents, panels, schedules, and PR watches dispatch through T3's orchestration (skills/poteto-mode/references/t3-tools.md); other tool names resolve via codex-tools.md. Original pstack by Lauren Tan (poteto); Claude Code port by Michael Denyer.",
   "author": {
     "name": "Lucas",
@@ -36,7 +36,11 @@
     "longDescription": "pstack for T3 Code: poteto-mode's principles, parallel design exploration (architect/arena), adversarial multi-model review (interrogate), and verified delivery, with every panel and fan-out dispatched through T3 so it mixes Claude, GPT, and Grok.",
     "developerName": "Lucas (fork of Michael Denyer's pstack-claude, a port of Lauren Tan's pstack)",
     "category": "Developer Tools",
-    "capabilities": ["Interactive", "Read", "Write"],
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
     "defaultPrompt": [
       "Work on this in poteto-mode.",
       "Interrogate this diff with multiple models."
