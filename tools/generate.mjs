@@ -64,6 +64,7 @@ import { Value } from "typebox/value";
 
 import { code, codeList, PLUGIN, SKILL_NOTICES, SKILLS } from "./plugin.mjs";
 import { isModelPolicy, usesTier } from "./model-policy.mjs";
+import { normalizeReleaseHeading } from "./release-notes.mjs";
 import { RUNTIMES, roleSkills } from "./runtimes.mjs";
 import {
   markdownFiles,
@@ -150,7 +151,7 @@ function outsideFences(lines) {
  * @param {string} version
  */
 export function assertChangesHeading(changelog, version) {
-  const lines = outsideFences(changelog.split("\n"));
+  const lines = outsideFences(changelog.split("\n")).map(normalizeReleaseHeading);
   const current = lines.find((line) => line.startsWith(`## ${version} `));
   if (!current) throw new Error(`CHANGES.md has no "## ${version} - <title>" heading`);
   // An entry is a heading whose first word carries a version, at any level or

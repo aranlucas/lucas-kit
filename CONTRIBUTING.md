@@ -42,7 +42,7 @@ pnpm check
 
 Edit the sources rather than generated copies:
 
-- `VERSION` and the matching `CHANGES.md` release heading own versions.
+- Release-please updates `VERSION`, `CHANGES.md` and the versioned manifests together in the release PR.
 - [models.json](plugins/pstack/models.json) owns role defaults and runtime model tables; the user's sheet overrides choices at runtime. Add no model IDs to ordinary skill prose.
 - Each skill's `name` and `description` frontmatter owns discovery. Every public skill needs a row in the [slash-command table](docs/reference.md#slash-commands), which owns Codex menu descriptions and ordering.
 - Runtime mappings' per-skill tables own their generated preambles. Portable agent references and legal notices are copied from their originals.
@@ -86,15 +86,15 @@ Report exact checks run, skipped checks, and material limits in the PR. Bug repo
 
 ## Releasing
 
-Plugin auto-update installs by version number. A skill behavior change must bump the version or be followed by a release PR. Edit `VERSION`, add a `## <version> - <title>` entry to `CHANGES.md`, then run `pnpm generate`. Run the relevant checks above before releasing; do not describe a skipped live check as passed.
+Use Conventional Commit PR titles because squash merges use the title. A `fix:` or `feat:` on `main` starts or updates a release PR. Leave version bumps and changelog entries to release-please. A maintainer must approve workflow runs on the bot's release PR before required checks can pass.
 
-Merging a `VERSION` change to `main` runs [release.yml](.github/workflows/release.yml); manual dispatch also requires `main`. It validates the tree, builds the skills archive with `pnpm pack:skills`, stages it on npm through trusted publishing, then attests and publishes a GitHub release.
+Merging that PR runs [release.yml](.github/workflows/release.yml). Release-please creates the tag and a draft GitHub release. The workflow checks out the tag, validates the tree, builds the archive with `pnpm pack:skills`, stages it through npm trusted publishing, then attests and uploads it before publishing the immutable GitHub release.
 
 Staging does not make the npm version available to consumers. A maintainer must approve it with 2FA under Staged Packages on npmjs.com or with `pnpm stage approve <stage-id>`. The GitHub release can therefore exist before the npm package is approved. Do not publish the private development checkout directly.
 
 ### Recovery
 
-Published npm versions and GitHub releases are skipped; an existing GitHub draft is resumed. If staging succeeded before a later failure, approve or reject the pending stage before starting a new workflow run. Pending stages reserve their version but are invisible to `pnpm view`, and OIDC cannot list them. Rerunning only the failed GitHub job reuses the successful staging job.
+For recovery, dispatch the workflow on `main`. It rebuilds the current `VERSION` from its tag when available. Published npm versions and GitHub releases are skipped; an existing GitHub draft is resumed. If staging succeeded before a later failure, approve or reject the pending stage before starting a new workflow run. Pending stages reserve their version but are invisible to `pnpm view`, and OIDC cannot list them. Rerunning only the failed GitHub job reuses the successful staging job.
 
 Assemble assets in a draft before publication: immutable releases lock the tag and assets. Keep dependency execution in the build job and publishing permissions in the isolated publishing jobs.
 

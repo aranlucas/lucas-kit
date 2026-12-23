@@ -1,9 +1,16 @@
 #!/usr/bin/env node
 // Read one release's title and notes from CHANGES.md for the GitHub release.
-// The generator already requires a `## <version> - <title>` heading per
-// release, so a missing entry here means the release job ran on a bad tree.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fromMarkdown } from "mdast-util-from-markdown";
+
+// Give release-please's dated headings the same identity as historical entries.
+/** @param {string} line */
+export function normalizeReleaseHeading(line) {
+  return line.replace(
+    /^## (?:\[(\d+\.\d+\.\d+)\]\(\S+\)|(\d+\.\d+\.\d+)) \((\d{4}-\d{2}-\d{2})\)$/,
+    "## $1$2 - $3",
+  );
+}
 
 /**
  * Read one exact release section, excluding subsequent releases.
@@ -18,12 +25,16 @@ export function releaseNotes(changes, version) {
   );
   const index = headings.findIndex((node) => {
     const line = changes.slice(node.position.start.offset, node.position.end.offset);
-    const heading = line.replace(/^## /, "");
+    const heading = normalizeReleaseHeading(line).replace(/^## /, "");
     return heading === version || heading.startsWith(`${version} - `);
   });
   if (index === -1) throw new Error(`CHANGES.md has no "## ${version}" entry`);
   const node = headings[index];
-  const heading = changes.slice(node.position.start.offset + 3, node.position.end.offset).trim();
+  const heading = normalizeReleaseHeading(
+    changes.slice(node.position.start.offset, node.position.end.offset),
+  )
+    .slice(3)
+    .trim();
   const body = changes
     .slice(node.position.end.offset, headings[index + 1]?.position.start.offset)
     .trim();

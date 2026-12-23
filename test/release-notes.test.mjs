@@ -64,3 +64,10 @@ test("CRLF headings preserve exact release identity", () => {
   expect(releaseNotes("## 1.0.2\r\n\r\nNotes.\r\n\r\n## 1.0.1\r\nOld.", "1.0.2"))
     .toEqual({ title: "v1.0.2", body: "Notes." });
 });
+
+test("release-please notes retain subsections and stop before the previous release", () => {
+  const heading = "## [1.0.21](https://github.com/aranlucas/lucas-kit/compare/v1.0.20...v1.0.21) (2026-12-23)";
+  const body = "### Bug Fixes\n\n- Fixed the check.";
+  expect(releaseNotes(`${heading}\n\n${body}\n\n## 1.0.20 - Older\nOld notes.`, "1.0.21"))
+    .toEqual({ title: "v1.0.21 - 2026-12-23", body });
+});

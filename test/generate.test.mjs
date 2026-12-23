@@ -230,6 +230,11 @@ describe("stampVersion", () => {
 });
 
 describe("assertChangesHeading", () => {
+  test("accepts a release-please entry above historical releases", () => {
+    const changes = "## [1.0.21](https://github.com/aranlucas/lucas-kit/compare/v1.0.20...v1.0.21) (2026-12-23)\n\n## 1.0.20 - Older";
+    expect(() => assertChangesHeading(changes, "1.0.21")).not.toThrow();
+  });
+
   test("requires the current version's heading and one shape for every release heading", () => {
     expect(() => assertChangesHeading("## 0.9.1 - title\n## 0.9.0 - older\n", "0.9.1")).not.toThrow();
     expect(() => assertChangesHeading("## 0.9.10 - title\n", "0.9.1")).toThrow('no "## 0.9.1 - <title>" heading');
