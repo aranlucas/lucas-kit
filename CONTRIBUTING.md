@@ -59,18 +59,13 @@ The [CI workflow](.github/workflows/ci.yml) is authoritative for pinned tools an
 | Root tests | `pnpm lint:test` and targeted `pnpm test <test-file>`; `pnpm test` runs test lint first. |
 | Markdown | `pnpm dlx markdownlint-cli2@0.18.1 '**/*.md'`; correctness rules are in [.markdownlint-cli2.jsonc](.markdownlint-cli2.jsonc). |
 | Relative links and anchors | `lychee --offline --include-fragments --exclude-path node_modules --exclude-path .git '**/*.md'`; remote URLs are skipped. |
-| pnpm skill packaging | `PSTACK_REQUIRE_PNPM_SKILLS=1 pnpm test:pnpm`; checks approval, packaged resources, executable bits, offline reinstall, and revocation. |
+| pnpm skill packaging | `pnpm test:pnpm`; checks approval, packaged resources, executable bits, offline reinstall, and revocation. |
 | Shell | `shellcheck --severity=warning <changed-script.sh>`; CI checks every shell script. |
 | Workflows | `uvx zizmor@1.29.0 --persona pedantic --min-severity low --collect all -- .`; scanning only `.github/workflows/` misses Dependabot config. Pin actions to full commit SHAs with version comments. |
 
 Maintainer CLI entry points use `import.meta.main`; `test/cli-entrypoints.test.mjs` covers execution through symlinks, inert imports, and failure propagation. Preserve those contracts when changing tools.
 
-To reproduce the root fixture step on Linux, use Node.js 26, run the frozen install, then run:
-
-```shell
-PI_PACKAGE_DIR="$PWD/node_modules/@earendil-works/pi-coding-agent" \
-  PSTACK_REQUIRE_PNPM_SKILLS=1 PSTACK_PI_REQUIRE_CATALOG=1 PSTACK_PI_REQUIRE_RUNTIME=1 pnpm test
-```
+Vitest requires the pnpm skills, Pi catalog and Pi runtime fixtures. It uses the development Pi dependency unless you set `PI_PACKAGE_DIR` for compatibility testing.
 
 Use an ordinary user for the permission fixtures. In Docker, add `--init` so terminated child processes get reaped as they do on the hosted runner. For the separate Markdown links job, run the workflow's pinned Lychee container directly from the Docker host with `GITHUB_WORKSPACE` set to the checkout.
 

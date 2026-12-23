@@ -49,11 +49,6 @@ jobs:
           require-lockfile: true
       - name: Lint, check generated files and run fixtures
         run: pnpm check:root
-        env:
-          PSTACK_REQUIRE_PNPM_SKILLS: "1"
-          PI_PACKAGE_DIR: ${{ github.workspace }}/node_modules/@earendil-works/pi-coding-agent
-          PSTACK_PI_REQUIRE_CATALOG: "1"
-          PSTACK_PI_REQUIRE_RUNTIME: "1"
 
   reliability:
     name: Reliability regressions and CLI e2e
@@ -207,9 +202,6 @@ jobs:
       # These checks make no model calls. Missing Pi fails instead of skipping.
       - name: Check the model catalog and child startup against Pi
         run: pnpm test test/pi/catalog.test.mjs test/pi/runtime.test.mjs
-        env:
-          PSTACK_PI_REQUIRE_CATALOG: "1"
-          PSTACK_PI_REQUIRE_RUNTIME: "1"
 
   scripts:
     name: Vendored script tooling
