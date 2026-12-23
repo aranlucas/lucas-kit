@@ -6,14 +6,13 @@ These workflows require **T3 Code's MCP tools**. pnpm manages installation and a
 
 ## Install
 
-Use **Node.js 26** and **pnpm 12.11.0 or newer**. In your project's `pnpm-workspace.yaml`, choose where pnpm should install the skills:
+Use **Node.js 26** and **pnpm 12.11.0 or newer**. pnpm links skills into the agent skill directories that already exist at the workspace root, so create the ones your agents read:
 
-```yaml
-skills:
-  dirs:
-    - .agents/skills
-    - .claude/skills
+```shell
+mkdir -p .agents/skills .claude/skills
 ```
+
+To choose directories on your machine instead, set `skills.dirs` in pnpm's global `config.yaml`. Since pnpm 12.30, a project's `pnpm-workspace.yaml` can only set `skills.dirs: []`, which turns skills off; a non-empty list there is ignored.
 
 Then add the package as a direct development dependency:
 
@@ -23,7 +22,7 @@ pnpm approve
 pnpm install
 ```
 
-Select the skills capability for `@aranlucas/kit-skills` in the approval prompt. pnpm saves your decision alongside the directory configuration:
+Select the skills capability for `@aranlucas/kit-skills` in the approval prompt. pnpm saves your decision in `pnpm-workspace.yaml`:
 
 ```yaml
 permissions:
@@ -33,7 +32,7 @@ permissions:
 
 Approval applies to all bundled skills and future versions of the package. For automation, commit the reviewed permission and restore dependencies with `pnpm install --frozen-lockfile`.
 
-Commit `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and the skill directories' `.gitignore` files. With pnpm 12.26.0, a skill links under its own name (for example, `.agents/skills/poteto-mode`) unless the name is already taken. pnpm records the generated names in `.gitignore`. The links point into `node_modules` and are recreated on installation.
+Commit `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and the skill directories' `.gitignore` files. With pnpm 12.26.0 or newer, a skill links under its own name (for example, `.agents/skills/poteto-mode`) unless the name is already taken. pnpm records the generated names in `.gitignore`. The links point into `node_modules` and are recreated on installation.
 
 ## Use
 

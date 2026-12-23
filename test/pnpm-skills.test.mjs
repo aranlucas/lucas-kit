@@ -124,7 +124,12 @@ test.skipIf(!supportsSkills && !process.env.PSTACK_REQUIRE_PNPM_SKILLS)(
           },
         })}\n`,
       );
-      const settings = "skills:\n  dirs:\n    - .agents/skills\n    - .claude/skills\n";
+      // pnpm links into agent skill directories that already exist. pnpm
+      // 12.30 ignores a project's non-empty skills.dirs, so the documented
+      // setup creates the directories instead. Isolate the global config so a
+      // developer's own skills.dirs cannot stand in for that behavior.
+      const skillDirs = [".agents/skills", ".claude/skills"];
+      for (const dir of skillDirs) mkdirSync(join(root, dir), { recursive: true });
       /** @param {boolean} approved */
       const permission = (approved) =>
         `permissions:\n  '${packageName}@file:vendor/${relative(vendor, archive)}':\n    skills: ${String(approved)}\n`;
@@ -133,20 +138,20 @@ test.skipIf(!supportsSkills && !process.env.PSTACK_REQUIRE_PNPM_SKILLS)(
       const install = (...args) => {
         const result = runPnpm(["install", "--offline", ...args], {
           cwd: root,
-          env: { ...process.env, CI: "true" },
+          env: { ...process.env, CI: "true", XDG_CONFIG_HOME: join(root, "config") },
         });
         expect(result.status, result.error?.message ?? result.stdout + result.stderr).toBe(0);
       };
       const skillNames = readdirSync(sourceSkills).filter((name) =>
         existsSync(join(sourceSkills, name, "SKILL.md")),
       );
-      writeFileSync(workspace, settings);
+      writeFileSync(workspace, "");
       install();
       expect(existsSync(join(root, `.agents/skills/poteto-mode`))).toBe(false);
 
-      writeFileSync(workspace, settings + permission(true));
+      writeFileSync(workspace, permission(true));
       install("--frozen-lockfile");
-      for (const dir of [".agents/skills", ".claude/skills"]) {
+      for (const dir of skillDirs) {
         const skills = join(root, dir);
         for (const name of skillNames) {
           const link = join(skills, name);
@@ -174,7 +179,7 @@ test.skipIf(!supportsSkills && !process.env.PSTACK_REQUIRE_PNPM_SKILLS)(
       expect(
         readFileSync(join(root, `.agents/skills/poteto-mode/SKILL.md`)).length,
       ).toBeGreaterThan(0);
-      writeFileSync(workspace, settings + permission(false));
+      writeFileSync(workspace, permission(false));
       install("--frozen-lockfile");
       expect(existsSync(join(root, `.agents/skills/poteto-mode`))).toBe(false);
     } finally {
