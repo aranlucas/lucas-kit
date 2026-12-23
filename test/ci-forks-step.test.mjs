@@ -33,7 +33,9 @@ function runStep(upstream, failing = "") {
 
 const pins = JSON.stringify({ components: { a: { sha: "111" }, b: { sha: "222" } } });
 
-describe.skipIf(spawnSync("jq", ["--version"]).status !== 0)("the fork check", () => {
+if (spawnSync("jq", ["--version"]).status !== 0) throw new Error("The fork check requires jq on PATH.");
+
+describe("the fork check", () => {
   test("syncs every pinned component and passes when each sync passes", () => {
     expect(runStep(pins)).toEqual({ passed: true, stdout: "", synced: ["a 111", "b 222"] });
   });

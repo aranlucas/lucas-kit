@@ -31,19 +31,18 @@ Declare deliberate forks in the same PR. A file deleted locally but still tracke
 
 ## Before you open a PR
 
-Use Node.js 26 and the pnpm version in `packageManager`. Install once, then run checks appropriate to your change:
+Use Node.js 26 and the pnpm version in `packageManager`. Install once, then run the core checks with jq available:
 
 ```shell
 pnpm install --frozen-lockfile
-pnpm generate:check
-pnpm test
+pnpm check
 ```
 
 `pnpm generate:check` is read-only. After changing a source of generated content, run `pnpm generate` and commit the output. It checks the working tree, so passing with unstaged generated edits does not prove the commit is complete. The optional `prek install` / `pre-commit install` hook runs this same check; Husky runs lint-staged.
 
 Edit the sources rather than generated copies:
 
-- `VERSION` and the matching `CHANGES.md` release heading own versions.
+- Release-please updates `VERSION`, `CHANGES.md` and the versioned manifests together in the release PR.
 - [models.json](plugins/pstack/models.json) owns role defaults and runtime model tables; the user's sheet overrides choices at runtime. Add no model IDs to ordinary skill prose.
 - Each skill's `name` and `description` frontmatter owns discovery. Every public skill needs a row in the [slash-command table](docs/reference.md#slash-commands), which owns Codex menu descriptions and ordering.
 - Runtime mappings' per-skill tables own their generated preambles. Portable agent references and legal notices are copied from their originals.
@@ -60,18 +59,13 @@ The [CI workflow](.github/workflows/ci.yml) is authoritative for pinned tools an
 | Root tests | `pnpm lint:test` and targeted `pnpm test <test-file>`; `pnpm test` runs test lint first. |
 | Markdown | `pnpm dlx markdownlint-cli2@0.18.1 '**/*.md'`; correctness rules are in [.markdownlint-cli2.jsonc](.markdownlint-cli2.jsonc). |
 | Relative links and anchors | `lychee --offline --include-fragments --exclude-path node_modules --exclude-path .git '**/*.md'`; remote URLs are skipped. |
-| pnpm skill packaging | `PSTACK_REQUIRE_PNPM_SKILLS=1 pnpm test:pnpm`; checks approval, packaged resources, executable bits, offline reinstall, and revocation. |
+| pnpm skill packaging | `pnpm test:pnpm`; checks approval, packaged resources, executable bits, offline reinstall, and revocation. |
 | Shell | `shellcheck --severity=warning <changed-script.sh>`; CI checks every shell script. |
 | Workflows | `uvx zizmor@1.29.0 --persona pedantic --min-severity low --collect all -- .`; scanning only `.github/workflows/` misses Dependabot config. Pin actions to full commit SHAs with version comments. |
 
 Maintainer CLI entry points use `import.meta.main`; `test/cli-entrypoints.test.mjs` covers execution through symlinks, inert imports, and failure propagation. Preserve those contracts when changing tools.
 
-To reproduce the root fixture step on Linux, use Node.js 26, run the frozen install, then run:
-
-```shell
-PI_PACKAGE_DIR="$PWD/node_modules/@earendil-works/pi-coding-agent" \
-  PSTACK_REQUIRE_PNPM_SKILLS=1 PSTACK_PI_REQUIRE_CATALOG=1 PSTACK_PI_REQUIRE_RUNTIME=1 pnpm test
-```
+Vitest requires the pnpm skills, Pi catalog and Pi runtime fixtures. It uses the development Pi dependency unless you set `PI_PACKAGE_DIR` for compatibility testing.
 
 Use an ordinary user for the permission fixtures. In Docker, add `--init` so terminated child processes get reaped as they do on the hosted runner. For the separate Markdown links job, run the workflow's pinned Lychee container directly from the Docker host with `GITHUB_WORKSPACE` set to the checkout.
 
@@ -92,15 +86,15 @@ Report exact checks run, skipped checks, and material limits in the PR. Bug repo
 
 ## Releasing
 
-Plugin auto-update installs by version number. A skill behavior change must bump the version or be followed by a release PR. Edit `VERSION`, add a `## <version> - <title>` entry to `CHANGES.md`, then run `pnpm generate`. Run the relevant checks above before releasing; do not describe a skipped live check as passed.
+Use Conventional Commit PR titles because squash merges use the title. A `fix:` or `feat:` on `main` starts or updates a release PR. Leave version bumps and changelog entries to release-please. A maintainer must approve workflow runs on the bot's release PR before required checks can pass.
 
-Merging a `VERSION` change to `main` runs [release.yml](.github/workflows/release.yml); manual dispatch also requires `main`. It validates the tree, builds the skills archive with `pnpm pack:skills`, stages it on npm through trusted publishing, then attests and publishes a GitHub release.
+Merging that PR runs [release.yml](.github/workflows/release.yml). Release-please creates the tag and a draft GitHub release. The workflow checks out the tag, validates the tree, builds the archive with `pnpm pack:skills`, stages it through npm trusted publishing, then attests and uploads it before publishing the immutable GitHub release.
 
 Staging does not make the npm version available to consumers. A maintainer must approve it with 2FA under Staged Packages on npmjs.com or with `pnpm stage approve <stage-id>`. The GitHub release can therefore exist before the npm package is approved. Do not publish the private development checkout directly.
 
 ### Recovery
 
-Published npm versions and GitHub releases are skipped; an existing GitHub draft is resumed. If staging succeeded before a later failure, approve or reject the pending stage before starting a new workflow run. Pending stages reserve their version but are invisible to `pnpm view`, and OIDC cannot list them. Rerunning only the failed GitHub job reuses the successful staging job.
+For recovery, dispatch the workflow on `main`. It rebuilds the current `VERSION` from its tag when available. Published npm versions and GitHub releases are skipped; an existing GitHub draft is resumed. If staging succeeded before a later failure, approve or reject the pending stage before starting a new workflow run. Pending stages reserve their version but are invisible to `pnpm view`, and OIDC cannot list them. Rerunning only the failed GitHub job reuses the successful staging job.
 
 Assemble assets in a draft before publication: immutable releases lock the tag and assets. Keep dependency execution in the build job and publishing permissions in the isolated publishing jobs.
 
