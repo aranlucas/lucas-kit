@@ -1,3 +1,9 @@
+## Local verification
+
+With Node 26, pnpm 12.30.1 and jq, run `pnpm install --frozen-lockfile`, then `pnpm check` (about a minute).
+This checks runtime and import lint, generation, fixtures, CLI e2e, packaging, local Pi types and vendored tooling. Vendored install and pinned tools may need network access.
+Missing ShellCheck or markdownlint-cli2 produces a skip warning. CI separately checks upstream forks, skills CLI installation, external Pi and Lychee links. Live account and platform-specific checks require their own environments.
+
 ## Scripts: native first
 
 Before adding a script file (`scripts/`, `bin/`, `tools/`, root `*.sh|*.py|*.mjs`) or a package script that runs one, take the first rung that works:

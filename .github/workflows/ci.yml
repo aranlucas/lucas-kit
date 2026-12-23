@@ -47,18 +47,8 @@ jobs:
         with:
           runtime: node@26
           require-lockfile: true
-      - name: Lint first-party runtime code and Pi session fixtures
-        run: pnpm lint:runtime
-      - name: Check the PR watcher runtime dependency graph
-        run: >-
-          pnpm exec oxlint --no-ignore --import-plugin
-          --config tools/watch-pr-imports.oxlintrc.json
-          --tsconfig plugins/pstack/skills/poteto-mode/scripts/watch-pr/tsconfig.json
-          plugins/pstack/skills/poteto-mode/scripts/watch-pr
-      - name: Check generated files and plugin invariants
-        run: pnpm generate:check
-      - name: Tool and invariant fixture tests
-        run: pnpm test
+      - name: Lint, check generated files and run fixtures
+        run: pnpm check:root
         env:
           PSTACK_REQUIRE_PNPM_SKILLS: "1"
           PI_PACKAGE_DIR: ${{ github.workspace }}/node_modules/@earendil-works/pi-coding-agent
@@ -82,7 +72,7 @@ jobs:
       - name: Check release behavior
         run: pnpm exec vitest run test/release-notes.test.mjs
       - name: Exercise real release CLI success and failure paths
-        run: pnpm exec e2e run --reporter list,junit
+        run: pnpm test:e2e
       - name: Build the distributable skills archive
         run: pnpm build
       - name: Upload CLI reports
@@ -226,9 +216,6 @@ jobs:
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: plugins/pstack/skills/poteto-mode/scripts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -237,18 +224,9 @@ jobs:
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@26
-          working-directory: plugins/pstack/skills/poteto-mode/scripts
-          require-lockfile: true
-      - name: Typecheck
-        run: pnpm typecheck
-      - name: Test
-        run: pnpm test
-      # Keep upstream's formatter version and settings. 3.6.2 reproduces
-      # upstream's watch-pr files byte for byte,
-      # except fakes.test-helper.ts, which .prettierignore lists; later
-      # releases rewrap types.ts too.
-      - name: Check formatting
-        run: pnpm dlx prettier@3.6.2 --check .
+          install: false
+      - name: Install, typecheck, test and check upstream formatting
+        run: pnpm check:vendored
 
   shellcheck:
     name: Shell scripts
@@ -259,11 +237,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@26
+          install: false
       - name: Run shellcheck
-        run: |
-          shellcheck --version
-          find . -path ./.git -prune -o -path '*/node_modules' -prune -o -name '*.sh' -print |
-            sed 's#^\./##' | sort | tee /dev/stderr | xargs shellcheck --severity=warning
+        run: pnpm lint:shell
 
   markdownlint:
     name: Markdown lint

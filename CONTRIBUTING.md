@@ -31,12 +31,11 @@ Declare deliberate forks in the same PR. A file deleted locally but still tracke
 
 ## Before you open a PR
 
-Use Node.js 26 and the pnpm version in `packageManager`. Install once, then run checks appropriate to your change:
+Use Node.js 26 and the pnpm version in `packageManager`. Install once, then run the core checks with jq available:
 
 ```shell
 pnpm install --frozen-lockfile
-pnpm generate:check
-pnpm test
+pnpm check
 ```
 
 `pnpm generate:check` is read-only. After changing a source of generated content, run `pnpm generate` and commit the output. It checks the working tree, so passing with unstaged generated edits does not prove the commit is complete. The optional `prek install` / `pre-commit install` hook runs this same check; Husky runs lint-staged.
