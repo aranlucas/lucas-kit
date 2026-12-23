@@ -898,7 +898,7 @@ function main() {
         console.log(`  now port-only: ${spec.localPath}/${c.rel}`);
     }
     console.log(
-      "next: resolve the conflict markers, review the diff, write the CHANGES.md entry from this report (name each now port-only file), run node tools/generate.mjs (it fails while a marker remains)",
+      "next: resolve the conflict markers, review the diff, summarize this report in the sync PR (name each now port-only file), run node tools/generate.mjs (it fails while a marker remains)",
     );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
