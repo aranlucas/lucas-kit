@@ -14,7 +14,7 @@
 // Every probe yields a Fact, { known: true, value } or { known: false }. A hold
 // bucket needs only its own fact; `safe` needs every fact known.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import process from "node:process";
@@ -324,6 +324,15 @@ export function lastChats(roots, spellings) {
     let text;
     let mtime;
     try {
+      // A file strictly older than every worktree's latest chat cannot change
+      // the result. A tie, an unreadable date, or a worktree with no chat yet
+      // makes this false, and the file is read.
+      const dated = probe(() => Math.floor(statSync(file).mtimeMs / 1000));
+      if (dated.known && needles.every(([path]) => latest.get(path) > dated.value)) {
+        // A transcript that cannot be opened still fails the scan.
+        closeSync(openSync(file, "r"));
+        continue;
+      }
       text = readFileSync(file);
       // A session can resume after enumeration. Its new content must use its
       // current timestamp, not the old one used to order the candidates.
