@@ -5,71 +5,53 @@ description: Verify Lucas Kit the way its users get it. Packs the skills archive
 
 # Verify Lucas Kit
 
-`pnpm check` is the repo's own gate. This skill shows what lands on a user's machine from the two install routes: the npm skills package and the Claude Code plugin. It never calls a model.
+`pnpm check` is the repo's own gate. This skill shows what lands on a user's machine from two install routes: the npm skills package and the Claude Code plugin. It never calls a model and never publishes.
 
 ## Launch
 
-Needs Node 26, pnpm 12.30 or newer, and the `claude` CLI for the plugin steps. No secrets, no ports, no sign-in. `CLAUDE_CONFIG_DIR` keeps your own Claude Code setup untouched, so do not skip it. Run everything in one shell, from the repo root.
+Needs Node 26, pnpm 12.30 or newer, `jq`, and the `claude` CLI. No secrets, no ports, no sign-in. Run everything in one shell, from the repo root. Two runs can go side by side.
+
+`iso` runs a command with a temporary home folder, so your own agent folders are neither read nor changed. Never call `claude plugin` or the session hook without it.
 
 ```sh
-pnpm install --frozen-lockfile && pnpm generate:check
-OUT=$(mktemp -d); REPO=$PWD; export CLAUDE_CONFIG_DIR=$OUT/claude; mkdir "$OUT/claude"
-pnpm pack:skills "$OUT/vendor"; TGZ=$(basename "$OUT"/vendor/*.tgz)
-mkdir -p "$OUT/app/.agents/skills" "$OUT/app/.claude/skills" && cd "$OUT/app"
-echo "{\"private\":true,\"devDependencies\":{\"@aranlucas/kit-skills\":\"file:../vendor/$TGZ\"}}" > package.json
-approve() { printf "permissions:\n  '@aranlucas/kit-skills@file:../vendor/$TGZ':\n    skills: $1\n" > pnpm-workspace.yaml; }
+RUN=$(mktemp -d) && EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)} && REPO=$PWD && mkdir "$RUN/home" && echo "evidence: $EVIDENCE"
+iso() { env -u CODEX_HOME -u COPILOT_HOME HOME="${RUN:?}/home" CLAUDE_CONFIG_DIR="${RUN:?}/home/claude" DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "$@" < /dev/null; }
+snap() { { git -C "$REPO" status --porcelain; git -C "$REPO" diff --binary; } | shasum; }; BEFORE=$(snap)
+pnpm install --frozen-lockfile < /dev/null && pnpm generate:check && node tools/pack-skills.mjs "$RUN/vendor" && echo ready
 ```
 
-Ready when the generator reports no drift and `$TGZ` names the version in `VERSION`.
+Ready when the generator reports no drift and it prints `ready`.
+
+## Doctor
+
+Read-only. Expect the commit you mean to test, the tool versions, `right version`, and `packed from this checkout`.
+
+```sh
+git log -1 --format='%h %s'; git status --short; node --version; pnpm --version; iso claude --version
+TGZ="$RUN/vendor/aranlucas-kit-skills-$(cat VERSION).tgz"; [ -f "$TGZ" ] && echo 'right version'
+mkdir -p "$RUN/unpacked" && tar -xzf "$TGZ" -C "$RUN/unpacked" && diff -r -x node_modules -x dist -x .DS_Store plugins/pstack/skills "$RUN/unpacked/package/skills" && echo 'packed from this checkout'
+```
 
 ## Drive
 
-1. The skills package. Nothing is linked before approval. After it, both folders hold one link per folder in `plugins/pstack/skills`, and a linked skill opens.
+Run both, in this order. [features/README.md](features/README.md) holds the baseline and proof rules.
 
-```sh
-pnpm install; ls .claude/skills | wc -l
-approve true; pnpm install
-ls .agents/skills | wc -l; ls .claude/skills | wc -l; ls "$REPO/plugins/pstack/skills" | wc -l
-head -4 .claude/skills/poteto-mode/SKILL.md
-```
+- [features/skills-package.md](features/skills-package.md): install the archive with pnpm, approve it, revoke it, and try to pack a broken skill.
+- [features/claude-plugin.md](features/claude-plugin.md): install the plugin and read what a new session gets.
 
-2. The plugin. Validation passes, the install succeeds, and the inventory lists the skill, agent or hook you changed.
+For a changed skill, also read its `SKILL.md` as the agent that gets it.
 
-```sh
-cd "$REPO"; claude plugin validate . && claude plugin validate plugins/pstack | tail -3
-claude plugin marketplace add "$REPO" && claude plugin install lucas-kit@lucas-kit
-claude plugin details lucas-kit | grep -E 'Skills|Agents|Hooks|Always-on'
-```
+## Evidence
 
-3. The session hook prints the text a new Claude Code session reads. Read it as that agent would.
-
-```sh
-hook() { CLAUDE_PLUGIN_ROOT=$REPO/plugins/pstack plugins/pstack/hooks/session-start.sh "$1"; }
-hook claude
-```
-
-Then try to break it:
-
-```sh
-echo 'session hook: off' > "$CLAUDE_CONFIG_DIR/lucas-kit-models.md"; hook claude | wc -c; hook nope; echo "exit $?"   # 4
-git clone -q . "$OUT/broken" && ln -s "$REPO/node_modules" "$OUT/broken/node_modules"                                 # 5
-echo '[gone](references/nope.md)' >> "$OUT/broken/plugins/pstack/skills/tdd/SKILL.md"
-node "$OUT/broken/tools/pack-skills.mjs" "$OUT/never"; echo "exit $?"; ls "$OUT/never"
-cd "$OUT/app"; approve false; pnpm install; ls .claude/skills | wc -l                                                  # 6
-```
-
-4. With the hook switched off in the model sheet it prints 0 bytes. An unknown runtime exits 2 and names the valid ones.
-5. A skill with a dead link is not packed: exit 1, `tdd/SKILL.md -> references/nope.md (missing)`, and no archive.
-6. Revoking approval removes every link.
-
-Not covered: Codex, Copilot, Pi and T3 themselves, and how a model behaves with a skill.
+`$EVIDENCE` holds `package.txt`, `plugin.txt`, and `hook-claude.txt` and `hook-codex.txt` with the session text.
 
 ## Clean up
 
 ```sh
-cd "$REPO"; unset CLAUDE_CONFIG_DIR; rm -rf "${OUT:?}"
+cd "$REPO"; [ "$BEFORE" = "$(snap)" ] && echo 'checkout unchanged'
+rm -rf "${RUN:?}"; ls "$EVIDENCE"; echo "evidence kept: $EVIDENCE"
 ```
 
 ## Report
 
-Give the link counts, the inventory lines, the hook text if you changed it, and the result of each break attempt. Name the hosts you did not try.
+Give the link counts, the inventory lines, the hook text if you changed it, and the result of each break attempt. Say that Codex, Copilot, Pi and T3 were not opened, that the skills CLI route is checked only in CI, and that no model used a skill.
