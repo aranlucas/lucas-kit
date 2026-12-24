@@ -41,7 +41,7 @@ try {
   console.log(`typechecking plugins/pstack/pi against ${piDir}`);
   const tsc = spawnSync(
     "pnpm",
-    ["--package=typescript@5.9.3", "dlx", "tsc", "-p", join(dir, "tsconfig.json")],
+    ["--package=typescript@7.1.2", "dlx", "tsc", "-p", join(dir, "tsconfig.json")],
     { cwd: dir, stdio: "inherit" },
   );
   if (tsc.error) console.error(`could not run pnpm: ${tsc.error.message}`);

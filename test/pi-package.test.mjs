@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve } from "node:path";
 
 import { piCompilerPaths, piDependency } from "@/tools/pi-package.mjs";
 
@@ -15,22 +15,31 @@ const DEP_FILES = [
   "typebox/build/value/index.d.mts",
 ];
 
-test.each([
+/** @type {Array<[string, (piDir: string) => string]>} */
+const layouts = [
   ["npm's nested layout", (piDir) => join(piDir, "node_modules")],
   ["bun's flat global layout", (piDir) => join(piDir, "..", "..")],
-])("every file the typecheck names exists under %s", (_, depRoot) => {
+];
+
+test.each(layouts)("every file the typecheck names exists under %s", (_, depRoot) => {
   const root = mkdtempSync(join(tmpdir(), "pstack-pi-package-"));
   try {
     const piDir = join(root, "node_modules", "@earendil-works", "pi-coding-agent");
-    for (const file of [join(piDir, "dist/index.d.ts"), ...DEP_FILES.map((dep) => join(depRoot(piDir), dep))]) {
+    for (const file of [
+      join(piDir, "dist/index.d.ts"),
+      ...DEP_FILES.map((dep) => join(depRoot(piDir), dep)),
+    ]) {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, "");
     }
 
-    const { typeRoots, baseUrl, paths } = piCompilerPaths(piDir);
-
+    const { typeRoots, paths } = piCompilerPaths(piDir);
+    expect(piCompilerPaths(relative(process.cwd(), piDir))).toEqual({ typeRoots, paths });
+    expect(paths["@earendil-works/pi-coding-agent"]).toEqual([join(piDir, "dist/index.d.ts")]);
     expect(typeRoots.map((dir) => existsSync(join(dir, "node", "index.d.ts")))).toEqual([true]);
-    const named = Object.values(paths).flat().map((target) => resolve(baseUrl, target.replace("*", "value")));
+    const named = Object.values(paths)
+      .flat()
+      .map((target) => target.replace("*", "value"));
     expect(named.filter((file) => !existsSync(file))).toEqual([]);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -77,47 +86,97 @@ const PI_PACKAGE_MODULE = resolve(import.meta.dirname, "../tools/pi-package.mjs"
 
 // Run package discovery in a fresh process with HOME, npm, brew, and legacy
 // runtime install variables pointed into a temp dir. Only the fake tree can match.
+/**
+ * @param {string} root
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} globalDir
+ */
 function findPiUnder(root, env, globalDir) {
   const piDir = join(globalDir, PI);
   mkdirSync(piDir, { recursive: true });
   writeFileSync(join(piDir, "package.json"), "{}");
   const bin = join(root, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "brew"), `#!/bin/sh\necho ${JSON.stringify(join(root, "brew"))}\n`, { mode: 0o755 });
-  const childEnv = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: join(root, "home"), npm_config_prefix: join(root, "npm"), ...env };
-  for (const key of ["PI_PACKAGE_DIR", "BUN_INSTALL", "BUN_INSTALL_GLOBAL_DIR", "XDG_CACHE_HOME"]) if (!(key in env)) delete childEnv[key];
-  const run = spawnSync(process.execPath, ["-e", `import(${JSON.stringify(PI_PACKAGE_MODULE)}).then((m) => console.log(m.findPiPackage()))`], { env: childEnv, encoding: "utf8" });
+  writeFileSync(join(bin, "brew"), `#!/bin/sh\necho ${JSON.stringify(join(root, "brew"))}\n`, {
+    mode: 0o755,
+  });
+  const childEnv = {
+    ...process.env,
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+    HOME: join(root, "home"),
+    npm_config_prefix: join(root, "npm"),
+    ...env,
+  };
+  for (const key of ["PI_PACKAGE_DIR", "BUN_INSTALL", "BUN_INSTALL_GLOBAL_DIR", "XDG_CACHE_HOME"])
+    if (!(key in env)) delete childEnv[key];
+  const run = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      `import(${JSON.stringify(PI_PACKAGE_MODULE)}).then((m) => console.log(m.findPiPackage()))`,
+    ],
+    { env: childEnv, encoding: "utf8" },
+  );
   return { found: run.stdout.trim(), piDir };
 }
 
-test.each([
-  ["BUN_INSTALL", (root) => ({ BUN_INSTALL: join(root, "bun") }), (root) => join(root, "bun", "install", "global", "node_modules")],
-  ["BUN_INSTALL_GLOBAL_DIR", (root) => ({ BUN_INSTALL_GLOBAL_DIR: join(root, "gd") }), (root) => join(root, "gd", "node_modules")],
-  ["XDG_CACHE_HOME", (root) => ({ XDG_CACHE_HOME: join(root, "xdg") }), (root) => join(root, "xdg", ".bun", "install", "global", "node_modules")],
-])("findPiPackage finds a Pi that bun add -g put under %s", (_, env, globalDir) => {
-  const root = mkdtempSync(join(tmpdir(), "pstack-pi-package-"));
-  try {
-    const { found, piDir } = findPiUnder(root, env(root), globalDir(root));
-    expect(found).toBe(piDir);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+/** @type {Array<[string, (root: string) => NodeJS.ProcessEnv, (root: string) => string]>} */
+const bunInstalls = [
+  [
+    "BUN_INSTALL",
+    (root) => ({ BUN_INSTALL: join(root, "bun") }),
+    (root) => join(root, "bun", "install", "global", "node_modules"),
+  ],
+  [
+    "BUN_INSTALL_GLOBAL_DIR",
+    (root) => ({ BUN_INSTALL_GLOBAL_DIR: join(root, "gd") }),
+    (root) => join(root, "gd", "node_modules"),
+  ],
+  [
+    "XDG_CACHE_HOME",
+    (root) => ({ XDG_CACHE_HOME: join(root, "xdg") }),
+    (root) => join(root, "xdg", ".bun", "install", "global", "node_modules"),
+  ],
+];
 
-test.skipIf(process.platform === "win32")("findPiPackage finds a Pi that brew install put under the Homebrew prefix", () => {
-  const root = mkdtempSync(join(tmpdir(), "pstack-pi-package-"));
-  try {
-    const { found, piDir } = findPiUnder(root, {}, join(root, "brew", "opt", "pi-coding-agent", "libexec", "lib", "node_modules"));
-    expect(found).toBe(piDir);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+test.each(bunInstalls)(
+  "findPiPackage finds a Pi that bun add -g put under %s",
+  (_, env, globalDir) => {
+    const root = mkdtempSync(join(tmpdir(), "pstack-pi-package-"));
+    try {
+      const { found, piDir } = findPiUnder(root, env(root), globalDir(root));
+      expect(found).toBe(piDir);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "findPiPackage finds a Pi that brew install put under the Homebrew prefix",
+  () => {
+    const root = mkdtempSync(join(tmpdir(), "pstack-pi-package-"));
+    try {
+      const { found, piDir } = findPiUnder(
+        root,
+        {},
+        join(root, "brew", "opt", "pi-coding-agent", "libexec", "lib", "node_modules"),
+      );
+      expect(found).toBe(piDir);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("findPiPackage still finds a Pi under HOME's default bun directory", () => {
   const root = mkdtempSync(join(tmpdir(), "pstack-pi-package-"));
   try {
-    const { found, piDir } = findPiUnder(root, {}, join(root, "home", ".bun", "install", "global", "node_modules"));
+    const { found, piDir } = findPiUnder(
+      root,
+      {},
+      join(root, "home", ".bun", "install", "global", "node_modules"),
+    );
     expect(found).toBe(piDir);
   } finally {
     rmSync(root, { recursive: true, force: true });
