@@ -1,6 +1,6 @@
 # Contributing
 
-Lucas Kit is the T3-specific fork of [pstack-claude](https://github.com/michael-denyer/pstack-claude), which ports [Cursor's pstack](https://github.com/cursor/plugins/tree/main/pstack). Read the [design decisions](docs/lucas-kit-design.md) before changing that boundary.
+Lucas Kit is the T3-specific fork of [pstack-claude](https://github.com/michael-denyer/pstack-claude), which ports [Cursor's pstack](https://github.com/cursor/plugins/tree/main/pstack).
 
 ## The sync boundary
 
