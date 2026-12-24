@@ -1,0 +1,1 @@
+../../../../.agents/skills/verify/features/claude-plugin.md
