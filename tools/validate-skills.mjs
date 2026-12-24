@@ -196,10 +196,7 @@ if (import.meta.main) {
     validateProsePaths(resolve(skillsDir));
     console.log(`ok: no prose in ${skillsDir} points at a path outside it`);
   } catch (error) {
-    // Preserve native message lookup and coercion for non-Error throws, including
-    // inherited messages and the existing nullish/Symbol failures.
-    // oxlint-disable-next-line typescript/restrict-template-expressions
-    console.error(`FAIL: ${error.message}`);
+    console.error(`FAIL: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   }
 }

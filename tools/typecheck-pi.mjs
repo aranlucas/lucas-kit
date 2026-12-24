@@ -2,7 +2,8 @@
 // its API types, its typebox, and its @types/node, which are what the
 // extension runs with inside Pi. CI installs a pinned version under the
 // global npm root, so the check costs no devDependency and leaves pnpm-lock.yaml
-// alone.
+// alone. The same pinned compiler then checks the release and packaging tools
+// listed in tsconfig.tools.json.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,14 +39,20 @@ const config = {
 const dir = mkdtempSync(join(tmpdir(), "pstack-pi-typecheck-"));
 try {
   writeFileSync(join(dir, "tsconfig.json"), JSON.stringify(config, null, 2));
-  console.log(`typechecking plugins/pstack/pi against ${piDir}`);
-  const tsc = spawnSync(
-    "pnpm",
-    ["--package=typescript@7.1.2", "dlx", "tsc", "-p", join(dir, "tsconfig.json")],
-    { cwd: dir, stdio: "inherit" },
-  );
-  if (tsc.error) console.error(`could not run pnpm: ${tsc.error.message}`);
-  process.exitCode = tsc.status ?? 1;
+  const projects = [
+    { label: `plugins/pstack/pi against ${piDir}`, project: join(dir, "tsconfig.json") },
+    { label: "release and packaging tools", project: join(repo, "tsconfig.tools.json") },
+  ];
+  for (const { label, project } of projects) {
+    console.log(`typechecking ${label}`);
+    const tsc = spawnSync("pnpm", ["--package=typescript@7.1.2", "dlx", "tsc", "-p", project], {
+      cwd: dir,
+      stdio: "inherit",
+    });
+    if (tsc.error) console.error(`could not run pnpm: ${tsc.error.message}`);
+    // Run both projects even if the first fails, so one run reports everything.
+    if (tsc.status !== 0) process.exitCode = tsc.status ?? 1;
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

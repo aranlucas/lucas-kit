@@ -51,17 +51,17 @@ Edit the sources rather than generated copies:
 
 The [CI workflow](.github/workflows/ci.yml) is authoritative for pinned tools and job configuration. These local checks cover common failures:
 
-| Change | Check or constraint |
-| --- | --- |
-| Skill links and packaged resources | `node tools/validate-skills.mjs plugins/pstack/skills`; local links must stay inside the skills tree. Backticked paths must not direct an installed skill to files it cannot carry. |
-| Skill layout and generated output | `pnpm generate:check`; no `commands/` directory, `disable-model-invocation`, stray runtime preambles, or unresolved conflict markers. Principle skills remain non-public; agent references stay namespaced. |
-| First-party runtime code | `pnpm lint:runtime`; bounded source check used by CI. `pnpm lint` also reports source debt outside that subset. |
-| Root tests | `pnpm lint:test` and targeted `pnpm test <test-file>`; `pnpm test` runs test lint first. |
-| Markdown | `pnpm dlx markdownlint-cli2@0.18.1 '**/*.md'`; correctness rules are in [.markdownlint-cli2.jsonc](.markdownlint-cli2.jsonc). |
-| Relative links and anchors | `lychee --offline --include-fragments --exclude-path node_modules --exclude-path .git '**/*.md'`; remote URLs are skipped. |
-| pnpm skill packaging | `pnpm test:pnpm`; checks approval, packaged resources, executable bits, offline reinstall, and revocation. |
-| Shell | `shellcheck --severity=warning <changed-script.sh>`; CI checks every shell script. |
-| Workflows | `uvx zizmor@1.29.0 --persona pedantic --min-severity low --collect all -- .`; scanning only `.github/workflows/` misses Dependabot config. Pin actions to full commit SHAs with version comments. |
+| Change                             | Check or constraint                                                                                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Skill links and packaged resources | `node tools/validate-skills.mjs plugins/pstack/skills`; local links must stay inside the skills tree. Backticked paths must not direct an installed skill to files it cannot carry.                         |
+| Skill layout and generated output  | `pnpm generate:check`; no `commands/` directory, `disable-model-invocation`, stray runtime preambles, or unresolved conflict markers. Principle skills remain non-public; agent references stay namespaced. |
+| First-party runtime code           | `pnpm lint:runtime`; bounded source check used by CI. `pnpm lint` also reports source debt outside that subset.                                                                                             |
+| Root tests                         | `pnpm lint:test` and targeted `pnpm test <test-file>`; `pnpm test` runs test lint first.                                                                                                                    |
+| Markdown                           | `pnpm dlx markdownlint-cli2@0.25.0 '**/*.md'`; correctness rules are in [.markdownlint-cli2.jsonc](.markdownlint-cli2.jsonc).                                                                               |
+| Relative links and anchors         | `lychee --offline --include-fragments --exclude-path node_modules --exclude-path .git '**/*.md'`; remote URLs are skipped.                                                                                  |
+| pnpm skill packaging               | `pnpm test:pnpm`; checks approval, packaged resources, executable bits, offline reinstall, and revocation.                                                                                                  |
+| Shell                              | `shellcheck --severity=warning <changed-script.sh>`; CI checks every shell script.                                                                                                                          |
+| Workflows                          | `uvx zizmor@1.29.0 --persona pedantic --min-severity low --collect all -- .`; scanning only `.github/workflows/` misses Dependabot config. Pin actions to full commit SHAs with version comments.           |
 
 Maintainer CLI entry points use `import.meta.main`; `test/cli-entrypoints.test.mjs` covers execution through symlinks, inert imports, and failure propagation. Preserve those contracts when changing tools.
 
@@ -69,7 +69,7 @@ Vitest requires the pnpm skills, Pi catalog and Pi runtime fixtures. It uses the
 
 Use an ordinary user for the permission fixtures. In Docker, add `--init` so terminated child processes get reaped as they do on the hosted runner. For the separate Markdown links job, run the workflow's pinned Lychee container directly from the Docker host with `GITHUB_WORKSPACE` set to the checkout.
 
-If changing inherited Pi code or `pi-tools.md`, run `pnpm typecheck:pi` against the external Pi version selected in CI, plus `test/pi/catalog.test.mjs` and `test/pi/runtime.test.mjs`. `PI_PACKAGE_DIR` selects an explicit installation; [tools/pi-package.mjs](tools/pi-package.mjs) defines other search locations. The development Pi dependency and CI's external compatibility target can differ; consult the manifest and workflow rather than assuming one version.
+If changing inherited Pi code or `pi-tools.md`, run `pnpm typecheck:pi` against the external Pi version selected in CI, plus `test/pi/catalog.test.mjs` and `test/pi/runtime.test.mjs`. `PI_PACKAGE_DIR` selects an explicit installation; [tools/pi-package.mjs](tools/pi-package.mjs) defines other search locations. The development Pi dependency and CI's external compatibility target can differ; consult the manifest and workflow rather than assuming one version. The same command also typechecks the release and packaging tools listed in `tsconfig.tools.json`, so run it after changing those.
 
 If changing `skills/poteto-mode/scripts/`, run its separate frozen install, `pnpm typecheck`, and `pnpm test` from that directory. CI also checks its upstream Prettier settings with `pnpm dlx prettier@3.6.2 --check .`; preserve the documented exclusions in `.prettierignore`.
 

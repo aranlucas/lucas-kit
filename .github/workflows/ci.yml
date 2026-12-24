@@ -182,7 +182,7 @@ jobs:
             --config.minimum-release-age-ignore-missing-time=false \
             @earendil-works/pi-coding-agent@1.1.0 # zizmor: ignore[adhoc-packages]
           echo "PI_PACKAGE_DIR=$RUNNER_TEMP/pi/node_modules/@earendil-works/pi-coding-agent" >> "$GITHUB_ENV"
-      - name: Typecheck the extension against Pi
+      - name: Typecheck the extension against Pi and the release tools
         run: pnpm typecheck:pi
       # These checks make no model calls. Missing Pi fails instead of skipping.
       - name: Check the model catalog and child startup against Pi

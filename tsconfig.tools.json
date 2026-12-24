@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "tools/pack-skills.mjs",
+    "tools/release-notes.mjs",
+    "tools/typecheck-pi.mjs",
+    "tools/model-policy.mjs"
+  ]
+}
