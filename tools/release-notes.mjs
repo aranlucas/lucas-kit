@@ -20,24 +20,25 @@ export function normalizeReleaseHeading(line) {
  * @throws {Error} When the requested release has no heading.
  */
 export function releaseNotes(changes, version) {
-  const headings = fromMarkdown(changes).children.filter(
-    (node) => node.type === "heading" && node.depth === 2,
-  );
-  const index = headings.findIndex((node) => {
-    const line = changes.slice(node.position.start.offset, node.position.end.offset);
-    const heading = normalizeReleaseHeading(line).replace(/^## /, "");
+  const headings = fromMarkdown(changes)
+    .children.filter((node) => node.type === "heading" && node.depth === 2)
+    .map(({ position }) => {
+      // Positions are optional in mdast because generated nodes have no source.
+      const start = position?.start.offset;
+      const end = position?.end.offset;
+      if (start === undefined || end === undefined) {
+        throw new Error("CHANGES.md heading has no source position");
+      }
+      return { start, end, line: normalizeReleaseHeading(changes.slice(start, end)) };
+    });
+  const index = headings.findIndex(({ line }) => {
+    const heading = line.replace(/^## /, "");
     return heading === version || heading.startsWith(`${version} - `);
   });
   if (index === -1) throw new Error(`CHANGES.md has no "## ${version}" entry`);
-  const node = headings[index];
-  const heading = normalizeReleaseHeading(
-    changes.slice(node.position.start.offset, node.position.end.offset),
-  )
-    .slice(3)
-    .trim();
-  const body = changes
-    .slice(node.position.end.offset, headings[index + 1]?.position.start.offset)
-    .trim();
+  const { line, end } = headings[index];
+  const heading = line.slice(3).trim();
+  const body = changes.slice(end, headings[index + 1]?.start).trim();
   const title = heading === version ? `v${version}` : `v${heading}`;
   return { title, body };
 }
