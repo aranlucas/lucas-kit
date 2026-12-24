@@ -110,4 +110,4 @@ Codex uses the [authoring equivalent in its mapping](../plugins/pstack/skills/po
 
 The [slash-command table](#slash-commands) is generator input: retain its header `| command | use it when |`, one row per public skill, and `poteto-mode` first. Its descriptions and order become the generated Codex prompt menu.
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for source ownership, checks, and release recovery; [design decisions](lucas-kit-design.md) explain the fork boundary. [CHANGES.md](../CHANGES.md) records release behavior. Licenses and attribution are in [NOTICE.md](../NOTICE.md) and [NOTICE-skills.md](../NOTICE-skills.md).
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for source ownership, checks, and release recovery. [CHANGES.md](../CHANGES.md) records release behavior. Licenses and attribution are in [NOTICE.md](../NOTICE.md) and [NOTICE-skills.md](../NOTICE-skills.md).
