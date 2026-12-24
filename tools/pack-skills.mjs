@@ -5,9 +5,11 @@ import { execFileSync } from "node:child_process";
 import { gzipSync, gunzipSync } from "node:zlib";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -17,6 +19,7 @@ import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { parse } from "yaml";
 import { validateProsePaths, validateSkillsTree, walk } from "./validate-skills.mjs";
 import { runPnpm } from "./pnpm.mjs";
 import { SKILL_NOTICES } from "./plugin.mjs";
@@ -36,6 +39,31 @@ const packageMetadata = Type.Object({
   engines: Type.Optional(Type.Unknown()),
 });
 
+const skillMetadata = Type.Object({
+  name: Type.String(),
+  description: Type.String({ minLength: 1 }),
+});
+
+/**
+ * Installers list a skill by its frontmatter, so refuse one they could not list.
+ * `generate.mjs --check` holds the full rules, but it cannot load from tools/ alone.
+ * @param {string} source
+ */
+function validateSkillMetadata(source) {
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const file = join(source, entry.name, "SKILL.md");
+    if (!entry.isDirectory() || !existsSync(file)) continue;
+    const block = readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    /** @type {unknown} */
+    const metadata = parse(block?.[1] ?? "");
+    if (!Value.Check(skillMetadata, metadata) || metadata.name !== entry.name) {
+      throw new Error(
+        `${entry.name}/SKILL.md: frontmatter needs name "${entry.name}" and a description`,
+      );
+    }
+  }
+}
+
 /**
  * Stage and pack the skill tree, preserving its bundled lockfiles and executables.
  * Temporary staging is removed on success or failure; the source tree is untouched.
@@ -47,6 +75,7 @@ export function packSkills(root = repoRoot, destination = join(root, "dist")) {
   const source = join(root, "plugins/pstack/skills");
   validateSkillsTree(source);
   validateProsePaths(source);
+  validateSkillMetadata(source);
   /** @type {unknown} */
   const metadata = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   if (!Value.Check(packageMetadata, metadata)) {
