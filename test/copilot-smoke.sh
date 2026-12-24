@@ -26,14 +26,14 @@
 #   9. a second plugin's sessionStart context reaches the model next to pstack's
 #      (github/copilot-cli#3589)
 #  10. a -p resume fires the hook again with source "resume"
-#  11. interactive, through test/copilot-tui.py: a slash command as the first
+#  11. interactive, through test/copilot-tui.mjs: a slash command as the first
 #      message gets the routing context on that turn, and an interactive resume
 #      keeps exactly one routing block
 #  12. opt-in, SMOKE_GITHUB=owner/repo@ref: checks 7 and 8's script run again on
 #      a GitHub marketplace install under $COPILOT_HOME/installed-plugins
 #
-# Needs the `copilot` CLI signed in, `jq`, and network, and python3 for check
-# 11 (skipped without it). Each probe is one short session, about 25 premium
+# Needs the `copilot` CLI signed in, `jq`, `node`, and network. Check 11 also uses the
+# system `script` utility for its pty (skipped without node or script). Each probe is one short session, about 25 premium
 # requests in all with the defaults. Skips with exit 0 when `copilot` is
 # missing. CI does not run it.
 #
@@ -420,8 +420,8 @@ fi
 
 # 11. Interactive sessions, driven on a pseudo-terminal. The hook runs lazily,
 # after the first message is submitted, so check it lands before that turn.
-if command -v python3 >/dev/null 2>&1; then
-  events="$(cd "$work" && python3 "$repo/test/copilot-tui.py" "$work" "/pstack:arena Two names for the date parser, parseDate or readDate. Dry run only; dispatch nothing and use no tools. Reply in one line: yes or no, does your context contain a block starting with 'You have pstack.'" --model "$model" --excluded-tools task)" || events=""
+if command -v node >/dev/null 2>&1 && command -v script >/dev/null 2>&1; then
+  events="$(cd "$work" && node "$repo/test/copilot-tui.mjs" "$work" "/pstack:arena Two names for the date parser, parseDate or readDate. Dry run only; dispatch nothing and use no tools. Reply in one line: yes or no, does your context contain a block starting with 'You have pstack.'" --model "$model" --excluded-tools task)" || events=""
   if [ -n "$events" ] && jq -e 'select(.type == "skill.invoked")' "$events" >/dev/null \
     && jq -s -e 'map(.type) as $t | ($t | index("hook.end")) as $h | ($t | index("assistant.turn_start")) as $a | $h != null and $a != null and $h < $a' "$events" >/dev/null \
     && [[ "$(hook_context "$events")" == *"You have pstack."* ]]; then
@@ -431,7 +431,7 @@ if command -v python3 >/dev/null 2>&1; then
   fi
   if [ -n "$events" ]; then
     id="$(basename "$(dirname "$events")")"
-    (cd "$work" && python3 "$repo/test/copilot-tui.py" "$work" "Use no tools. How many separate blocks starting with 'You have pstack.' are in your context now? Reply with just the number." --model "$model" --excluded-tools task --resume="$id") >/dev/null || true
+    (cd "$work" && node "$repo/test/copilot-tui.mjs" "$work" "Use no tools. How many separate blocks starting with 'You have pstack.' are in your context now? Reply with just the number." --model "$model" --excluded-tools task --resume="$id") >/dev/null || true
     count="$(jq -r 'select(.type == "assistant.message") | .data.content' "$events" | tail -1 | tr -dc '0-9')"
     if [ "$(jq -r 'select(.type == "hook.start" and .data.hookType == "sessionStart") | .data.input.source' "$events" | tail -1)" = resume ] && [ "$count" = 1 ]; then
       pass "interactive resume: the hook fired again and the model counts one routing block"
@@ -440,7 +440,7 @@ if command -v python3 >/dev/null 2>&1; then
     fi
   fi
 else
-  echo "skip: python3 not found, no interactive checks"
+  echo "skip: node or script not found, no interactive checks"
 fi
 rm -f "$home/pstack-models.md"
 
