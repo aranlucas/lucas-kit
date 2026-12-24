@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 // Where `bun add -g` puts node_modules: bun's own order is BUN_INSTALL_GLOBAL_DIR,
 // then $BUN_INSTALL/install/global, then $XDG_CACHE_HOME/.bun/install/global,
@@ -71,13 +71,14 @@ export function piDependency(piDir, name) {
 
 /** @param {string} piDir */
 export function piCompilerPaths(piDir) {
+  // The generated tsconfig lives in a temporary directory. Anchor all paths here.
+  const root = resolve(piDir);
   /** @param {string} name */
-  const dep = (name) => piDependency(piDir, name) ?? join(piDir, "node_modules", name);
+  const dep = (name) => piDependency(root, name) ?? join(root, "node_modules", name);
   return {
     typeRoots: [dep("@types")],
-    baseUrl: piDir,
     paths: {
-      "@earendil-works/pi-coding-agent": ["dist/index.d.ts"],
+      "@earendil-works/pi-coding-agent": [join(root, "dist/index.d.ts")],
       "@earendil-works/pi-ai": [join(dep("@earendil-works/pi-ai"), "dist/index.d.ts")],
       "@earendil-works/pi-agent-core": [
         join(dep("@earendil-works/pi-agent-core"), "dist/index.d.ts"),

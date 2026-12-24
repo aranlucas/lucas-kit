@@ -148,7 +148,7 @@ jobs:
           install: false
       - name: Install the skills tree with the skills CLI
         run: |
-          pnpm dlx skills@1.5.23 add ./plugins/pstack/skills \
+          pnpm dlx skills@1.12.2 add ./plugins/pstack/skills \
             --skill '*' --agent codex --yes --copy
       - name: Compare the installed skills tree with the source
         run: diff -qr plugins/pstack/skills .agents/skills
@@ -239,7 +239,7 @@ jobs:
           runtime: node@26
           install: false
       - name: Run markdownlint
-        run: pnpm dlx markdownlint-cli2@0.18.1 '**/*.md'
+        run: pnpm dlx markdownlint-cli2@0.25.0 '**/*.md'
 
   links:
     name: Markdown links
