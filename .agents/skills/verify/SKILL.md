@@ -14,7 +14,7 @@ Needs Node 26, pnpm 12.30 or newer, `jq`, and the `claude` CLI. No secrets, no p
 `iso` runs a command with a temporary home folder, so your own agent folders are neither read nor changed. Never call `claude plugin` or the session hook without it.
 
 ```sh
-RUN=$(mktemp -d) && EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)} && REPO=$PWD && mkdir "$RUN/home" && echo "evidence: $EVIDENCE"
+RUN=$(mktemp -d) && : > "$RUN/.verify-run" && EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)} && REPO=$PWD && mkdir "$RUN/home" && echo "evidence: $EVIDENCE"
 iso() { env -u CODEX_HOME -u COPILOT_HOME HOME="${RUN:?}/home" CLAUDE_CONFIG_DIR="${RUN:?}/home/claude" DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "$@" < /dev/null; }
 snap() { { git -C "$REPO" status --porcelain; git -C "$REPO" diff --binary; } | shasum; }; BEFORE=$(snap)
 pnpm install --frozen-lockfile < /dev/null && pnpm generate:check && node tools/pack-skills.mjs "$RUN/vendor" && echo ready
@@ -49,7 +49,7 @@ For a changed skill, also read its `SKILL.md` as the agent that gets it.
 
 ```sh
 cd "$REPO"; [ "$BEFORE" = "$(snap)" ] && echo 'checkout unchanged'
-rm -rf "${RUN:?}"; ls "$EVIDENCE"; echo "evidence kept: $EVIDENCE"
+[ -f "${RUN:?}/.verify-run" ] && rm -rf "$RUN"; ls "$EVIDENCE"; echo "evidence kept: $EVIDENCE"
 ```
 
 ## Report
