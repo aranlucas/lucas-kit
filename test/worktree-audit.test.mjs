@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, describe, expect, test } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -104,18 +104,33 @@ function commit(worktree, message, content = `${message}\n`) {
   git("-C", worktree, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", message);
 }
 
-// A seed repo with a bare remote and a clone, so trunk resolution and the fetch run for real.
+const templates = new Map();
+afterAll(() => {
+  for (const root of templates.values()) rmSync(root, { recursive: true, force: true });
+});
+
+// The same seeded bare remote starts every fixture, so git builds it once per trunk name.
+function remoteTemplate(trunk) {
+  if (!templates.has(trunk)) {
+    const root = mkdtempSync(join(tmpdir(), "worktree-audit-template-"));
+    templates.set(trunk, root);
+    const seed = join(root, "seed");
+    git("init", `--initial-branch=${trunk}`, seed);
+    commit(seed, "base");
+    git("-C", seed, "branch", "other");
+    git("clone", "--bare", seed, join(root, "remote.git"));
+  }
+  return join(templates.get(trunk), "remote.git");
+}
+
+// A bare remote and a clone of it, so trunk resolution and the fetch run for real.
 function createFixture({ trunk = "main", cloneArgs = [] } = {}) {
   // git reports resolved worktree paths; macOS tmpdir() sits behind the /var symlink.
   // Windows git reports long names where realpathSync keeps 8.3 ones like RUNNER~1.
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "worktree-audit-test-")));
   fixtures.push(root);
-  const seed = join(root, "seed");
-  git("init", `--initial-branch=${trunk}`, seed);
-  commit(seed, "base");
-  git("-C", seed, "branch", "other");
   const remote = join(root, "remote.git");
-  git("clone", "--bare", seed, remote);
+  cpSync(remoteTemplate(trunk), remote, { recursive: true });
   const repo = join(root, "repo");
   git("clone", ...cloneArgs, remote, repo);
   const transcripts = join(root, "transcripts");
@@ -166,6 +181,7 @@ function rowUnderNode(fixture, worktree) {
 }
 const head = (worktree) => git("-C", worktree, "rev-parse", "HEAD");
 
+// Creates and audits 17 real git worktrees, which can take over 5 seconds on a busy machine.
 test("audits every worktree of a fixture repo end to end", () => {
   const fixture = createFixture();
   const now = Math.floor(Date.now() / 1000);
@@ -242,7 +258,7 @@ test("audits every worktree of a fixture repo end to end", () => {
   expect(columns(broken)).toEqual(["0d", "YES", "unknown", "no-remote", "-", "-", "review", "-", broken]);
   expect(rowFor(rows, gone)).toEqual(["-", "?", "-", "-", "-", "-", "-", "prunable", "-", gone]);
   expect(rows).toHaveLength(17);
-});
+}, 20_000);
 
 test("a status.showUntrackedFiles=no config does not hide untracked files from the audit", () => {
   const fixture = createFixture();
