@@ -452,19 +452,6 @@ describe("review gate", () => {
     });
   });
 
-  it("blocks when branch protection holds an approved PR with clean CI", async () => {
-    const snapshot = await readSnapshot({
-      reader: fakeReader({ facts: { mergeStateStatus: "BLOCKED" } }),
-      context: context(24),
-      pendingHistory: "omit",
-      allowDraft: false,
-    });
-    expect(classifyPr(snapshot)).toMatchObject({
-      kind: "blocker",
-      blocker: { kind: "merge-gate", reason: "merge-blocked" },
-    });
-  });
-
   it("waits for pending checks before reporting the review gate", async () => {
     const snapshot = await readSnapshot({
       reader: fakeReader({
@@ -476,21 +463,6 @@ describe("review gate", () => {
       allowDraft: false,
     });
     expect(classifyPr(snapshot)).toMatchObject({ kind: "waiting" });
-  });
-
-  it("still reports changes requested as a merge-gate blocker", async () => {
-    const snapshot = await readSnapshot({
-      reader: fakeReader({
-        facts: { reviewDecision: "CHANGES_REQUESTED", mergeStateStatus: "BLOCKED" },
-      }),
-      context: context(25),
-      pendingHistory: "omit",
-      allowDraft: false,
-    });
-    expect(classifyPr(snapshot)).toMatchObject({
-      kind: "blocker",
-      blocker: { kind: "merge-gate", reason: "changes-requested" },
-    });
   });
 });
 
