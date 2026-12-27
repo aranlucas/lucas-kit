@@ -4,6 +4,10 @@
 
 These workflows require **T3 Code's MCP tools**. pnpm manages installation and agent discovery; T3 supplies the delegation and orchestration tools the skills call.
 
+[Installation](#install) · [First task](#use) · [Command reference](docs/reference.md) · [Contributing](CONTRIBUTING.md)
+
+![A violet toolbox opens to reveal a drawing, a loupe and a set of branching paths.](docs/images/cover.jpg)
+
 ## Install
 
 Use **Node.js 26** and **pnpm 12.11.0 or newer**. pnpm links skills only into agent skill directories that already exist at the workspace root, so create the ones your agents read:
