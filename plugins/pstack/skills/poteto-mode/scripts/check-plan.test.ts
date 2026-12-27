@@ -46,7 +46,7 @@ ${Array.from({ length: 10 }, (_, i) => `- [ ] Lane ${i + 1}. Save \`lane-${i + 1
 - [ ] Rule. Recorded.
 **Review gate.** None.
 **Merge.**
-- [ ] Merge when approved.
+- [ ] The operator clicks merge at the verified head.
 
 ## Close the program
 - [ ] Close.

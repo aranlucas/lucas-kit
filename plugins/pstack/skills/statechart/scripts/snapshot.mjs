@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
+import { splitCommentsKeepingOffsets } from "./lib.mjs";
+
 const imports = (text, dir) =>
   [...text.matchAll(/\b(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)].map((m) =>
     path.resolve(dir, m[1]),
@@ -11,10 +13,7 @@ const imports = (text, dir) =>
 const DEPENDENCIES = {
   ".tla": (text, dir) =>
     [
-      ...text
-        .replace(/\(\*[^]*?\*\)/g, " ")
-        .replace(/\\\*.*/g, " ")
-        .matchAll(/\b(?:EXTENDS|INSTANCE)\s+(\w+(?:\s*,\s*\w+)*)/g),
+      ...splitCommentsKeepingOffsets(text).code.matchAll(/\b(?:EXTENDS|INSTANCE)\s+(\w+(?:\s*,\s*\w+)*)/g),
     ].flatMap((m) => m[1].split(/\s*,\s*/).map((name) => path.join(dir, `${name}.tla`))),
   ".mjs": imports,
   ".js": imports,

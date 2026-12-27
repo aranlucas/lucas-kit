@@ -24,7 +24,15 @@ if (!args.chart || !/^[A-Za-z][A-Za-z0-9_]*$/.test(args.module ?? "")) {
 const dir = args.dir ?? path.dirname(args.chart);
 const { regions, nevers } = parseMermaid(fs.readFileSync(args.chart, "utf8"));
 
-const RESERVED = new Set(["vars", "Init", "Next", "Spec", "TypeOK", "Settled"]);
+// The names the generated module defines, and the TLA+ reserved words, which an all-capitals
+// label such as ENABLED would otherwise reproduce and TLC could not parse.
+const TLA_KEYWORDS = (
+  "ASSUME ASSUMPTION AXIOM BY CASE CHOOSE CONSTANT CONSTANTS COROLLARY DEF DEFINE DEFS DOMAIN ELSE " +
+  "ENABLED EXCEPT EXTENDS HAVE HIDE IF IN INSTANCE LAMBDA LEMMA LET LOCAL MODULE NEW OBVIOUS OMITTED " +
+  "ON OTHER PICK PROOF PROPOSITION PROVE QED RECURSIVE SF_ STATE SUBSET SUFFICES TAKE TEMPORAL THEN " +
+  "THEOREM UNCHANGED UNION USE VARIABLE VARIABLES WF_ WITH WITNESS"
+).split(" ");
+const RESERVED = new Set(["vars", "Init", "Next", "Spec", "TypeOK", "Settled", ...TLA_KEYWORDS]);
 const taken = new Set(RESERVED);
 function ident(words, lower) {
   const parts = words

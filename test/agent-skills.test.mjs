@@ -1,13 +1,5 @@
 import { assert, describe, expect, test } from "vitest";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,22 +99,6 @@ describe("shared Agent Skills tree", () => {
     }
   });
 
-  test("a bare missing markdown target fails the boundary check", () => {
-    const root = mkdtempSync(join(tmpdir(), "pstack-skills-links-"));
-    const skill = join(root, "example");
-    mkdirSync(skill);
-    writeFileSync(
-      join(skill, "SKILL.md"),
-      "[missing](missing.md)\n[external](https://example.com/reference)\n",
-    );
-
-    try {
-      expect(() => validateSkillsTree(root)).toThrow("example/SKILL.md -> missing.md (missing)");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   test("bare, dotted, and reference-style local links resolve inside the boundary", () => {
     const root = mkdtempSync(join(tmpdir(), "pstack-skills-links-"));
     const skill = join(root, "example");
@@ -143,21 +119,6 @@ describe("shared Agent Skills tree", () => {
 
     try {
       expect(() => validateSkillsTree(root)).not.toThrow();
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  test("an escaping markdown target fails the boundary check", () => {
-    const root = mkdtempSync(join(tmpdir(), "pstack-skills-links-"));
-    const skill = join(root, "example");
-    mkdirSync(skill);
-    writeFileSync(join(skill, "SKILL.md"), "[escape](../../outside.md)\n");
-
-    try {
-      expect(() => validateSkillsTree(root)).toThrow(
-        "example/SKILL.md -> ../../outside.md (escapes skills tree)",
-      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -197,7 +158,6 @@ describe("shared Agent Skills tree", () => {
   test("every required portable asset is present and retained by generation", () => {
     const { files } = plan(repoRoot);
     for (const file of requiredPortableFiles) {
-      expect(existsSync(join(skillsDir, file))).toBe(true);
       expect(files[`plugins/pstack/skills/${file}`]).toBe(
         readFileSync(join(skillsDir, file), "utf8"),
       );

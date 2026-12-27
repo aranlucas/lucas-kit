@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 
@@ -50,17 +50,7 @@ export function checkPlaybooks(root, bundled = BUNDLED) {
   return problems;
 }
 
-// node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
-function invokedDirectly() {
-  if (!process.argv[1]) return false;
-  try {
-    return import.meta.filename === realpathSync(process.argv[1]);
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) {
+if (import.meta.main) {
   const root = resolve(process.argv[2] ?? ".");
   const directory = join(root, ".agents/playbooks");
   const problems = statSync(root, { throwIfNoEntry: false })?.isDirectory()

@@ -1,3 +1,5 @@
+import type { CliRuntime } from "./cli.ts";
+import { WatchDeadline } from "./deadline.ts";
 import type {
   Check,
   ChecksFastPath,
@@ -67,6 +69,19 @@ export function failedCheck(name = "ci"): Check {
     workflow: "",
   };
 }
+
+export const rawPullRequest = {
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  reviewDecision: "APPROVED",
+  headRefOid: "head",
+  baseRef: { target: { oid: "base" } },
+  headRefName: "feature",
+  baseRefName: "main",
+  state: "OPEN",
+  mergedAt: null,
+  isDraft: false,
+};
 
 export function fakeReader(
   options: FakeReaderOptions = {}
@@ -169,4 +184,26 @@ export function fakeReader(
       );
     },
   };
+}
+
+export function testRuntime(
+  reader: GitHubReader,
+  observedAt = "2026-07-26T00:00:00.000Z"
+) {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const runtime: CliRuntime = {
+    reader,
+    deadline: new WatchDeadline(0, () => 0),
+    clock: {
+      now: () => 0,
+      observedAt: () => observedAt,
+      async sleep() {
+        throw new Error("test unexpectedly slept");
+      },
+    },
+    stdout: (value) => stdout.push(value),
+    stderr: (value) => stderr.push(value),
+  };
+  return { stdout, stderr, runtime } as const;
 }

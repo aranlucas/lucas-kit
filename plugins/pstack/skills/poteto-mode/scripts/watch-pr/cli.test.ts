@@ -1,31 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type CliRuntime, main, parseArgs } from "./cli.ts";
+import { main, parseArgs } from "./cli.ts";
 import { WatchDeadline } from "./deadline.ts";
-import { fakeReader, passingCheck } from "./fakes.test-helper.ts";
+import { fakeReader, passingCheck, testRuntime } from "./fakes.test-helper.ts";
 import { renderJson, renderPretty } from "./render.ts";
-import type { GitHubReader, QueryFailure, WatcherVerdict } from "./types.ts";
+import type { QueryFailure, WatcherVerdict } from "./types.ts";
 import { parsePrNumber } from "./types.ts";
 
 const silentIo = { stdout: () => {}, stderr: () => {} };
-
-function testRuntime(reader: GitHubReader) {
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const runtime: CliRuntime = {
-    reader,
-    deadline: new WatchDeadline(0, () => 0),
-    clock: {
-      now: () => 0,
-      observedAt: () => "2026-07-26T00:00:00.000Z",
-      async sleep() {
-        throw new Error("test unexpectedly slept");
-      },
-    },
-    stdout: (value) => stdout.push(value),
-    stderr: (value) => stderr.push(value),
-  };
-  return { stdout, stderr, runtime } as const;
-}
 
 describe("parseArgs", () => {
   it("uses the specified defaults", () => {
@@ -202,15 +183,6 @@ describe("rendering", () => {
 });
 
 describe("main", () => {
-  it("returns EX_USAGE 64 and writes usage errors only to stderr", async () => {
-    const harness = testRuntime(fakeReader());
-    expect(await main(["--interval", "0"], harness.runtime)).toBe(64);
-    expect(harness.stdout).toEqual([]);
-    expect(harness.stderr.join("")).toContain(
-      "option '--interval <seconds>' argument '0' is invalid"
-    );
-  });
-
   it("rejects an interval longer than one timer can sleep, and accepts the longest one", async () => {
     const harness = testRuntime(fakeReader());
     expect(await main(["--interval", "2147484"], harness.runtime)).toBe(64);

@@ -58,27 +58,26 @@ jobs:
               return core.info("PR identity, head, or bounded commit count is ineligible.");
             }
             // Inspect the latest run, so an older successful run cannot hide a rerun.
-            for (const workflow of ["ci.yml"]) {
-              const { data } = await github.rest.actions.listWorkflowRuns({
-                ...repo, workflow_id: workflow, event: "pull_request",
-                branch: run.head_branch, head_sha: run.head_sha, per_page: 1,
-              });
-              const latest = data.workflow_runs[0];
-              if (!latest || latest.head_sha !== run.head_sha ||
-                  latest.head_repository?.full_name !== fullName ||
-                  latest.status !== "completed" || latest.conclusion !== "success") {
-                return core.info(`Waiting for a successful latest ${workflow} run at this commit.`);
-              }
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...repo, workflow_id: "ci.yml", event: "pull_request",
+              branch: run.head_branch, head_sha: run.head_sha, per_page: 1,
+            });
+            const latest = data.workflow_runs[0];
+            if (!latest || latest.head_sha !== run.head_sha ||
+                latest.head_repository?.full_name !== fullName ||
+                latest.status !== "completed" || latest.conclusion !== "success") {
+              return core.info("Waiting for a successful latest ci.yml run at this commit.");
             }
-            // Reject branches containing human-authored or human-committed additions.
+            // GitHub also signs Dependabot commits as web-flow.
             const { data: commits } = await github.rest.pulls.listCommits({
               ...repo, pull_number: pr.number, per_page: 100,
             });
             if (commits.length !== pr.commits ||
                 commits.at(-1)?.sha !== run.head_sha ||
                 !commits.every(commit => commit.author?.login === bot &&
-                  commit.committer?.login === bot)) {
-              return core.info("Every PR commit must be authored and committed by Dependabot.");
+                  (commit.committer?.login === bot ||
+                    (commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true)))) {
+              return core.info("Every Dependabot commit must be committed by the bot or verified GitHub web-flow.");
             }
             const { data: merged } = await github.rest.pulls.merge({
               ...repo, pull_number: pr.number,

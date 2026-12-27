@@ -1,28 +1,12 @@
-import { afterEach, expect, test } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { expect, test } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { apply, changes, validateHooks } from "@/tools/generate.mjs";
-
-/** @type {string[]} */
-const fixtures = [];
-afterEach(() => {
-  for (const root of fixtures.splice(0)) {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+import { tempTree } from "@test/temp-dir.mjs";
 
 /** @param {Readonly<Record<string, string>>} files */
-function tree(files) {
-  const root = mkdtempSync(join(tmpdir(), "generator-io-contracts-"));
-  fixtures.push(root);
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
-  return root;
-}
+const tree = (files) => tempTree("generator-io-contracts-", files);
 
 test("read-only plans retain write order, sorted removals and logging after each operation", () => {
   const root = tree({ "out/current.md": "same", "out/z-old.md": "Z", "out/a-old.md": "A" });

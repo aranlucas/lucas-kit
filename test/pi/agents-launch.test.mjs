@@ -3,11 +3,8 @@ import { assert, describe, expect, test } from "vitest";
 import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { install } from "@/plugins/pstack/pi/index.ts";
 import { chmodDeniesReads } from "@test/session-hook-sheets.mjs";
-import { agentBody, agentEntry, fakeCtx, fakePi, flag, gitRepo, listAgents, recordWith, restore, useWorld, waitFor } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
+import { agentBody, agentEntry, fakeCtx, fakePi, flag, gitRepo, installSession, listAgents, recordWith, restore, setup, waitFor } from "@test/pi/harness.mjs";
 
 describe("agent tool", () => {
   test("a tool's prompt snippet does not repeat the name Pi already prints before it", () => {
@@ -44,8 +41,9 @@ describe("agent tool", () => {
     const { w } = setup();
     const excludedAt = async (depth, params = {}) => {
       const pi = fakePi();
-      install(pi.api, { ...w.settings, depth });
-      await pi.call("agent", { description: "d", prompt: "x", ...params }, fakeCtx({ cwd: w.cwd }));
+      const ctx = fakeCtx({ cwd: w.cwd });
+      installSession(pi, { ...w.settings, depth }, ctx);
+      await pi.call("agent", { description: "d", prompt: "x", ...params }, ctx);
       return flag(w.invocations().at(-1), "--exclude-tools");
     };
     expect(await excludedAt(0)).toBeNull();

@@ -429,8 +429,6 @@ def reachTargets : List (String × (Transition → Bool)) :=
       x.before.failures > 0 && x.event.outcome.succeeded && x.after.failures == 0),
    ("the loop-head exit with the budget spent", fun x =>
       x.before.last.running && x.before.remaining == .finite 0 && x.after.last == .returnedOnDeadline),
-   ("an honest run that sleeps the whole timeout", fun x =>
-      x.timeout > 0 && WithinTimeout x.timeout x.after && x.after.slept == x.timeout),
    ("a still clock that lets the sleeps pass the timeout, so the clock hypothesis is needed", fun x =>
       x.start != .infinity && x.after.slept > x.timeout)]
 
@@ -441,6 +439,33 @@ def unreachedSteps : List String :=
 
 #eval (transitions.length, unreachedSteps)
 #guard unreachedSteps.isEmpty
+
+/-- The states exactly `depth` passes from the start along passes whose clock
+satisfies `HonestClock`. A pass that sleeps without the clock moving is left out,
+so a path here is an `HonestRun`. -/
+def honestFrontier (o : PollingOptions) (start : Seconds) : Nat → List State
+  | 0 => [init start]
+  | depth + 1 =>
+    ((honestFrontier o start depth).flatMap fun s => (boundedEvents o).filterMap fun e =>
+      (pollStep o s e).filter fun t => decide (HonestClock e t)).eraseDups
+
+/-- Every pass in the bound that ends a run of up to four honest passes. -/
+def honestTransitions : List Transition :=
+  boundedOptions.flatMap fun o => boundedBudgets.flatMap fun start =>
+    ((List.range 4).flatMap (honestFrontier o start)).flatMap fun s => (boundedEvents o).filterMap fun e =>
+      ((pollStep o s e).filter fun t => decide (HonestClock e t)).map fun t => ⟨o, start, s, e, t⟩
+
+/-- Targets that only mean something when every pass of the run is honest. -/
+def honestReachTargets : List (String × (Transition → Bool)) :=
+  [("an honest run that sleeps the whole timeout", fun x =>
+      x.timeout > 0 && WithinTimeout x.timeout x.after && x.after.slept == x.timeout)]
+
+/-- The honest targets the bounded search misses. -/
+def unreachedHonestSteps : List String :=
+  (honestReachTargets.filter fun (_, p) => !honestTransitions.any p).map fun (name, _) => name
+
+#eval (honestTransitions.length, unreachedHonestSteps)
+#guard unreachedHonestSteps.isEmpty
 
 /-- The step outcomes of the passes in the bound that stall under an honest clock. -/
 def stallOutcomes : List StepOutcome :=
@@ -453,7 +478,6 @@ def stallOutcomes : List StepOutcome :=
 
 /-! ## 3. `noChecksConfirmer`, policy.ts:63-85 -/
 
-/-- policy.ts:66. -/
 def NO_CHECKS_CONFIRM_SECONDS : Nat := 60
 
 /-- A value of the `firstSeen` map, policy.ts:70-73. `seenAt` is the field `at`. -/

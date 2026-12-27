@@ -6,9 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSyn
 import { dirname, join } from "node:path";
 
 import { ensureWorktree, planWorktree, settleWorktree } from "@/plugins/pstack/pi/worktree.ts";
-import { gitRepo, resultText, useWorld, waitFor } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
+import { gitRepo, resultText, setup, waitFor } from "@test/pi/harness.mjs";
 
 /**
  * @param {string} path
@@ -102,7 +100,6 @@ test("a reflog longer than an argument list allows still settles, and a git erro
       return e;
     }
   })();
-  expect(err).toBeInstanceOf(Error);
   assert.instanceOf(err, Error);
   expect(err.message.length).toBeLessThan(400);
 });

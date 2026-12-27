@@ -81,11 +81,17 @@ A time range, as start plus duration:
 // Don't: a comment holds the invariant
 type TimeRange = { start: Date; end: Date }; // start <= end
 
-// Do: a negative range can't be written; derive end when needed
+// Do: no second field to disagree with the first; derive end when needed
 type TimeRange = { start: Date; durationMs: number };
+
+// A plain `number` still accepts -1, so build ranges in one place that checks it
+function timeRange(start: Date, durationMs: number): TimeRange {
+  if (!(durationMs >= 0)) throw new RangeError("durationMs must be nonnegative");
+  return { start, durationMs };
+}
 ```
 
-Keep `durationMs` a plain number. Brand it (per Branded types) only if a raw number could be passed where a duration is expected, not by reflex. Pick the representation that makes the bad state unconstructable, then expose the reading you need on top (`pairs.flat()`, a `rangeEnd()` helper).
+Storing the duration removes the `end < start` state that two fields allow. It does not remove a negative duration, because `number` has no sign. Validate where a range is built, as `timeRange` does. Brand the duration (per Branded types) as a `NonNegativeMs` only when ranges are built in many places, so the check cannot be skipped by writing the object literal. Then expose the reading you need on top (`pairs.flat()`, a `rangeEnd()` helper).
 
 ## Simplest total type
 

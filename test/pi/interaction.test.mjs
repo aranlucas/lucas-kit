@@ -2,9 +2,7 @@
 import { afterEach, assert, beforeEach, describe, expect, vi, test } from "vitest";
 
 import { DONE, OTHER } from "@/plugins/pstack/pi/ask.ts";
-import { resultText, useWorld } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
+import { resultText, setup } from "@test/pi/harness.mjs";
 
 /** @typedef {import("./harness.mjs").FakeCtxOptions} FakeCtxOptions */
 /** @typedef {import("./harness.mjs").FixtureUI} FixtureUI */
@@ -112,13 +110,6 @@ describe("ask_user_question", () => {
     expect(result.content[0].text).toContain('"Which store?"="Redis"');
   });
 
-  test("Other takes free text", async () => {
-    const ui = scriptedUi([OTHER, "SQLite"]);
-    const { pi, ctx } = setup({ ctx: { hasUI: true, ui } });
-    const result = await pi.call("ask_user_question", { questions: [q()] }, ctx);
-    expect(result.details.answers[0].answer).toBe("SQLite");
-  });
-
   test("multiSelect picks one at a time until Done, including typed answers", async () => {
     const ui = scriptedUi(["1. Postgres - relational", OTHER, "SQLite", DONE]);
     const { pi, ctx } = setup({ ctx: { hasUI: true, ui } });
@@ -197,19 +188,6 @@ describe("schedule_wakeup", () => {
 
   const wake = (pi, ctx, params) => pi.call("schedule_wakeup", { reason: "waiting on CI", ...params }, ctx);
 
-  test("a due wakeup waits through compaction and runs exactly once after idle", async () => {
-    let idle = false;
-    const { pi, ctx } = setup({ ctx: { idle: () => idle } });
-    await wake(pi, ctx, { delaySeconds: 60, prompt: "resume after compaction" });
-    vi.advanceTimersByTime(65_000);
-    expect(pi.userMessages).toEqual([]);
-    idle = true;
-    vi.advanceTimersByTime(1_000);
-    expect(pi.userMessages.map((m) => m.content)).toEqual(["resume after compaction"]);
-    vi.advanceTimersByTime(60_000);
-    expect(pi.userMessages).toHaveLength(1);
-  });
-
   test.each(["cancel", "replace", "shutdown"])("a wakeup waiting for idle can %s", async (action) => {
     let idle = false;
     const { pi, ctx } = setup({ ctx: { idle: () => idle } });
@@ -257,6 +235,8 @@ describe("schedule_wakeup", () => {
     idle = true;
     vi.advanceTimersByTime(1_000);
     expect(pi.userMessages).toEqual([{ content: "later", options: { deliverAs: "followUp", expandPromptTemplates: true } }]);
+    vi.advanceTimersByTime(60_000);
+    expect(pi.userMessages).toHaveLength(1);
   });
 
   test("a new call replaces the pending wakeup", async () => {
@@ -462,6 +442,39 @@ describe("/loop", () => {
       expect.stringContaining("watch new\n"),
       "/loop watch new",
     ]);
+  });
+
+  for (const control of ["replaces its wakeup", "stops its wakeup"]) {
+    test(`a loop's queued first prompt survives a run that starts before it is delivered and ${control}`, async () => {
+      let idle = false;
+      const { pi, ctx, run, ui } = loop({ idle: () => idle });
+      await pi.emit("agent_start", {}, ctx);
+      await run("watch new");
+      await pi.emit("agent_settled", {}, ctx);
+      // A new run begins before the one-second retry sees the idle session.
+      await pi.emit("agent_start", {}, ctx);
+      const params = control === "stops its wakeup" ? { stop: true } : { delaySeconds: 600, prompt: "unrelated" };
+      await pi.call("schedule_wakeup", params, { ...ctx, ui });
+      vi.advanceTimersByTime(5_000);
+      expect(pi.userMessages).toEqual([]);
+      await pi.emit("agent_settled", {}, ctx);
+      idle = true;
+      vi.advanceTimersByTime(1_000);
+      expect(pi.userMessages.map((m) => m.content)).toEqual([expect.stringContaining("watch new\n")]);
+    });
+  }
+
+  test("/loop stop cancels a first prompt still waiting for the session to go idle", async () => {
+    let idle = false;
+    const { pi, ctx, run, ui } = loop({ idle: () => idle });
+    await pi.emit("agent_start", {}, ctx);
+    await run("5m check the deploy");
+    await run("stop");
+    expect(lastNotification(ui).message).toBe("Loop stopped.");
+    await pi.emit("agent_settled", {}, ctx);
+    idle = true;
+    vi.advanceTimersByTime(3_600_000);
+    expect(pi.userMessages).toEqual([]);
   });
 
   test("a fixed loop asked for during a run sends its first prompt once that run settles", async () => {

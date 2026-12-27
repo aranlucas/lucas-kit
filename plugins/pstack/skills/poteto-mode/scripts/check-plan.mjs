@@ -195,6 +195,31 @@ for (const pr of prSections) {
 		}
 	}
 
+	const merge = block("Merge.");
+	if (merge) {
+		const text = [merge.rest, ...merge.lines.map((l) => l.text)].join("\n");
+		if (!/\b(?:operator|coordinator)\b/i.test(text)) {
+			fail(merge.n, `${pr.title}: Merge does not name the operator or coordinator who merges`);
+		}
+		// A negated clause ("no owner merges") is stripped first so a prohibition
+		// is not read as an instruction. The match wants the agent as the merge's
+		// subject, so "the owner reports and the operator merges" still passes.
+		const affirmed = text.replace(
+			/\b(?:no|never|not|without|forbid\w*|den(?:y|ies|ied)|prohibit\w*)\b[^.;\n]*/gi,
+			"",
+		);
+		if (
+			/\b(?:owner|subagent|worker|agent|root)s?\s+(?:only\s+|squash-)?(?:merges\b|merge\s+\w)/i.test(
+				affirmed,
+			)
+		) {
+			fail(
+				merge.n,
+				`${pr.title}: Merge gives the merge to an owner or agent; route it through the operator or coordinator`,
+			);
+		}
+	}
+
 	const total = boxes(pr.body).length;
 	const cells = SUB_BLOCKS.flatMap((s) => s === "Depends on." ? [] : [`${s.replaceAll(/[ ,.]+/g, "-").replace(/-$/, "").toLowerCase()}=${counts[s] ?? 0}`]);
 	report.push(`${pr.title}  boxes=${total}  ${cells.join(" ")}`);

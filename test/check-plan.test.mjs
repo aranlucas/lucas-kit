@@ -83,6 +83,34 @@ describe("plan checklists", () => {
     expect(result.out).toContain("Spawn owners has no box");
   });
 
+  test("a Merge box that gives the merge to an owner fails", () => {
+    for (const bad of [
+      "The owner squash-merges its own PR.",
+      "The owner merges once steps 4 and 5 clear it, with the operator copied.",
+      "Merge when approved.",
+    ]) {
+      const plan = skeleton.replace(
+        "naming the operator or coordinator who clicks or lands it",
+        bad,
+      );
+      const result = run(plan);
+      expect(result.code).toBe(1);
+    }
+  });
+
+  test("a Merge box that routes the merge through the operator passes", () => {
+    const plan = skeleton.replace(
+      "naming the operator or coordinator who clicks or lands it",
+      "the operator clicks merge at the verified head",
+    );
+    expect(run(plan).code).toBe(0);
+    const negated = skeleton.replace(
+      "naming the operator or coordinator who clicks or lands it",
+      "no owner merges; the operator clicks merge at the verified head",
+    );
+    expect(run(negated).code).toBe(0);
+  });
+
   test("example boxes cannot replace completion tasks", () => {
     const plan = editSection("## Close the program", (body) => "\n~~~markdown\n" + body + "\n~~~\n");
     const result = run(plan);

@@ -49,8 +49,6 @@ jobs:
         with:
           runtime: node@26
           require-lockfile: true
-      - name: Check release behavior
-        run: pnpm exec vitest run test/release-notes.test.mjs
       - name: Exercise real release CLI success and failure paths
         run: pnpm test:e2e
       - name: Build the distributable skills archive

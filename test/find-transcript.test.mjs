@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import {
@@ -10,12 +9,12 @@ import {
   openingPrompt,
 } from "@/plugins/pstack/skills/reflect/scripts/find-transcript.mjs";
 import { removeDuring } from "@test/remove-during.mjs";
+import { tempDir } from "@test/temp-dir.mjs";
 
 const script = join(
   import.meta.dirname,
   "../plugins/pstack/skills/reflect/scripts/find-transcript.mjs",
 );
-const noNode = spawnSync("node", ["--version"]).status !== 0;
 
 const meta = JSON.stringify({ type: "bridge-session", sessionId: "abc" });
 const summary = JSON.stringify({ type: "summary", summary: "earlier work" });
@@ -29,18 +28,6 @@ const assistant = JSON.stringify({
   type: "assistant",
   message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
 });
-
-/** @type {string[]} */
-const fixtures = [];
-afterEach(() => {
-  for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
-function tempDir() {
-  const dir = mkdtempSync(join(tmpdir(), "reflect-"));
-  fixtures.push(dir);
-  return dir;
-}
 
 /**
  * @param {string} dir
@@ -58,7 +45,7 @@ function transcript(dir, rel, lines, mtimeSeconds) {
 
 describe("find-transcript", () => {
   test("the opening prompt is the first user record, not the first line", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const path = transcript(
       dir,
       "a.jsonl",
@@ -69,7 +56,7 @@ describe("find-transcript", () => {
   });
 
   test("string content and multi-block content both yield the prompt text", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const plain = transcript(dir, "plain.jsonl", [meta, userString("plain prompt")], 100);
     const blocks = transcript(
       dir,
@@ -93,7 +80,7 @@ describe("find-transcript", () => {
   });
 
   test("meta and command records before the typed prompt are skipped", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const caveat = JSON.stringify({
       type: "user",
       isMeta: true,
@@ -114,7 +101,7 @@ describe("find-transcript", () => {
   });
 
   test("a skill invocation is the typed prompt and keeps its arguments", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const skill = userString(
       "<command-message>pstack:reflect</command-message>\n<command-name>/pstack:reflect</command-name>\n<command-args>the release lanes</command-args>",
     );
@@ -123,13 +110,13 @@ describe("find-transcript", () => {
   });
 
   test("a transcript with no user record has no opening prompt", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const path = transcript(dir, "meta-only.jsonl", [meta, summary], 100);
     expect(await openingPrompt(path)).toBeNull();
   });
 
   test("candidates cover flat, nested, and subagent layouts, newest first", () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const flat = transcript(dir, "flat.jsonl", [meta], 100);
     const nested = transcript(dir, "n1/n1.jsonl", [meta], 300);
     const sub = transcript(dir, "n1/subagents/child.jsonl", [meta], 200);
@@ -138,7 +125,7 @@ describe("find-transcript", () => {
   });
 
   test("findTranscript returns the newest transcript whose opening prompt carries the fragment", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     transcript(dir, "old.jsonl", [meta, user("review issue 59")], 100);
     const newer = transcript(
       dir,
@@ -152,7 +139,7 @@ describe("find-transcript", () => {
   });
 
   test("a transcript deleted after enumeration does not abort the scan", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     transcript(dir, "newest.jsonl", [meta, user("unrelated prompt")], 300);
     const removed = transcript(dir, "removed.jsonl", [meta, user("another prompt")], 200);
     const older = transcript(dir, "older.jsonl", [meta, user("resume the audit")], 100);
@@ -162,23 +149,20 @@ describe("find-transcript", () => {
     expect(await search).toBe(older);
   });
 
-  test.skipIf(noNode)(
-    "a session directory or transcript removed while the tree is listed is skipped (skipped without node)",
-    () => {
-      const dir = tempDir();
-      const kept = transcript(dir, "kept.jsonl", [meta], 100);
-      const flat = transcript(dir, "flat.jsonl", [meta], 200);
-      transcript(dir, "s1/s1.jsonl", [meta], 300);
-      const body = `const { candidates } = await import(${JSON.stringify(script)});
+  test("a session directory or transcript removed while the tree is listed is skipped", () => {
+    const dir = tempDir("reflect-");
+    const kept = transcript(dir, "kept.jsonl", [meta], 100);
+    const flat = transcript(dir, "flat.jsonl", [meta], 200);
+    transcript(dir, "s1/s1.jsonl", [meta], 300);
+    const body = `const { candidates } = await import(${JSON.stringify(script)});
         console.log(JSON.stringify(candidates(${JSON.stringify(dir)}).map(({ path }) => path)));`;
-      const run = removeDuring("readdirSync", dir, [join(dir, "s1"), flat], body);
-      expect(run.stderr).toBe("");
-      expect(JSON.parse(run.stdout)).toEqual([kept]);
-    },
-  );
+    const run = removeDuring("readdirSync", dir, [join(dir, "s1"), flat], body);
+    expect(run.stderr).toBe("");
+    expect(JSON.parse(run.stdout)).toEqual([kept]);
+  });
 
   test("other candidate read errors still propagate", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     transcript(dir, "newest.jsonl", [meta, user("unrelated prompt")], 300);
     const changed = transcript(dir, "changed.jsonl", [meta], 200);
     const search = findTranscript(dir, "audit");
@@ -188,13 +172,15 @@ describe("find-transcript", () => {
   });
 
   test("a missing project directory still reports the filesystem error", async () => {
-    await expect(findTranscript(join(tempDir(), "missing"), "audit")).rejects.toMatchObject({
+    await expect(
+      findTranscript(join(tempDir("reflect-"), "missing"), "audit"),
+    ).rejects.toMatchObject({
       code: "ENOENT",
     });
   });
 
   test("a truncated trailing line does not abort the scan", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const live = join(dir, "live.jsonl");
     writeFileSync(live, `${meta}\n{"type":"us`);
     utimesSync(live, 200, 200);
@@ -220,7 +206,7 @@ describe("find-transcript", () => {
     });
 
   test("a Pi session's opening prompt is the first user message on the branch that ends at the last entry", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const path = transcript(
       dir,
       "--work-repo--/2026-10-01T00-00-00-000Z_s-1.jsonl",
@@ -241,7 +227,7 @@ describe("find-transcript", () => {
   });
 
   test("a Pi session whose leaf is on the first branch keeps that branch's opening", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const path = transcript(
       dir,
       "--work-repo--/s.jsonl",
@@ -258,7 +244,7 @@ describe("find-transcript", () => {
   });
 
   test("a raw U+2028 or U+2029 inside a record does not split it", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const claude = transcript(
       dir,
       "c.jsonl",
@@ -281,7 +267,7 @@ describe("find-transcript", () => {
   });
 
   test("a Pi session with no user message on its active branch has no opening prompt", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const path = transcript(
       dir,
       "--work-repo--/s.jsonl",
@@ -296,7 +282,7 @@ describe("find-transcript", () => {
   });
 
   test("findTranscript finds a Pi session among Claude transcripts in the same tree", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     transcript(dir, "claude.jsonl", [meta, user("review issue 59")], 100);
     const pi = transcript(
       dir,
@@ -317,7 +303,7 @@ describe("find-transcript", () => {
   const copilotEvent = (type, content) => JSON.stringify({ type, data: { content } });
 
   test("a Copilot session's opening prompt is its first user.message, not the injected context", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const path = transcript(
       dir,
       "c1/events.jsonl",
@@ -333,67 +319,52 @@ describe("find-transcript", () => {
     expect(await openingPrompt(path)).toBe("review issue 59 on Copilot");
   });
 
-  test("findTranscript finds a Copilot session among Claude transcripts in the same tree", async () => {
-    const dir = tempDir();
-    transcript(dir, "claude.jsonl", [meta, user("review issue 59")], 100);
-    const copilot = transcript(
-      dir,
-      "c1/events.jsonl",
-      [copilotStart, copilotEvent("user.message", "review issue 59 on Copilot")],
-      200,
+  test("the CLI scopes Copilot sessions to the workspace when opening prompts match", () => {
+    const dir = tempDir("reflect-");
+    const sessions = join(dir, "session-state");
+    const workspace = join(dir, "work");
+    const unrelated = join(dir, "private");
+    mkdirSync(workspace);
+    mkdirSync(unrelated);
+    /** @param {string} [cwd] */
+    const start = (cwd) => JSON.stringify({ type: "session.start", data: { context: { cwd } } });
+    const prompt = copilotEvent("user.message", "fix the failing tests");
+    const current = transcript(sessions, "current/events.jsonl", [start(workspace), prompt], 100);
+    transcript(sessions, "unrelated/events.jsonl", [start(unrelated), prompt], 200);
+    transcript(sessions, "missing-cwd/events.jsonl", [start(), prompt], 300);
+    transcript(
+      sessions,
+      "deleted-workspace/events.jsonl",
+      [start(join(dir, "deleted")), prompt],
+      400,
     );
-    expect(await findTranscript(dir, "on Copilot")).toBe(copilot);
+
+    /** @param {string} cwd @param {readonly string[]} [args] */
+    const run = (cwd, args = []) =>
+      spawnSync("node", [script, sessions, "fix the failing tests", ...args], {
+        cwd,
+        encoding: "utf8",
+      });
+    const hit = run(workspace);
+    expect(hit.status).toBe(0);
+    expect(hit.stdout.trim()).toBe(current);
+    const explicit = run(unrelated, [workspace]);
+    expect(explicit.status).toBe(0);
+    expect(explicit.stdout.trim()).toBe(current);
+    const link = join(dir, "linked-work");
+    symlinkSync(workspace, link);
+    const alias = run(unrelated, [link]);
+    expect(alias.status).toBe(0);
+    expect(alias.stdout.trim()).toBe(current);
+    rmSync(current);
+    const miss = run(workspace);
+    expect(miss.status).toBe(1);
+    expect(miss.stdout).toBe("");
+    expect(miss.stderr).toContain("no transcript");
   });
 
-  test.skipIf(noNode)(
-    "the CLI scopes Copilot sessions to the workspace when opening prompts match",
-    () => {
-      const dir = tempDir();
-      const sessions = join(dir, "session-state");
-      const workspace = join(dir, "work");
-      const unrelated = join(dir, "private");
-      mkdirSync(workspace);
-      mkdirSync(unrelated);
-      /** @param {string} [cwd] */
-      const start = (cwd) => JSON.stringify({ type: "session.start", data: { context: { cwd } } });
-      const prompt = copilotEvent("user.message", "fix the failing tests");
-      const current = transcript(sessions, "current/events.jsonl", [start(workspace), prompt], 100);
-      transcript(sessions, "unrelated/events.jsonl", [start(unrelated), prompt], 200);
-      transcript(sessions, "missing-cwd/events.jsonl", [start(), prompt], 300);
-      transcript(
-        sessions,
-        "deleted-workspace/events.jsonl",
-        [start(join(dir, "deleted")), prompt],
-        400,
-      );
-
-      /** @param {string} cwd @param {readonly string[]} [args] */
-      const run = (cwd, args = []) =>
-        spawnSync("node", [script, sessions, "fix the failing tests", ...args], {
-          cwd,
-          encoding: "utf8",
-        });
-      const hit = run(workspace);
-      expect(hit.status).toBe(0);
-      expect(hit.stdout.trim()).toBe(current);
-      const explicit = run(unrelated, [workspace]);
-      expect(explicit.status).toBe(0);
-      expect(explicit.stdout.trim()).toBe(current);
-      const link = join(dir, "linked-work");
-      symlinkSync(workspace, link);
-      const alias = run(unrelated, [link]);
-      expect(alias.status).toBe(0);
-      expect(alias.stdout.trim()).toBe(current);
-      rmSync(current);
-      const miss = run(workspace);
-      expect(miss.status).toBe(1);
-      expect(miss.stdout).toBe("");
-      expect(miss.stderr).toContain("no transcript");
-    },
-  );
-
   test("a Codex rollout is refused by name instead of read as an empty Claude transcript", async () => {
-    const dir = tempDir();
+    const dir = tempDir("reflect-");
     const rollout = transcript(
       dir,
       "rollout.jsonl",
@@ -414,48 +385,31 @@ describe("find-transcript", () => {
     await expect(findTranscript(dir, "ship the release")).rejects.toThrow(/Codex rollout/);
   });
 
-  test("the CLI prints the path and exits 1 when nothing matches", () => {
-    const dir = tempDir();
+  // The CLI must still run when argv[1] is a symlink to the script.
+  test("the CLI runs under node through a symlinked path", () => {
+    const dir = tempDir("reflect-");
     const path = transcript(dir, "s/s.jsonl", [meta, user("ship the release")], 100);
-    const hit = spawnSync("node", [script, dir, "ship the"], { encoding: "utf8" });
+    symlinkSync(dirname(script), join(dir, "link"));
+    const linked = join(dir, "link", basename(script));
+    const hit = spawnSync("node", [linked, dir, "ship the"], { encoding: "utf8" });
     expect(hit.status).toBe(0);
     expect(hit.stdout.trim()).toBe(path);
-    const miss = spawnSync("node", [script, dir, "absent"], { encoding: "utf8" });
+    const miss = spawnSync("node", [linked, dir, "absent"], { encoding: "utf8" });
     expect(miss.status).toBe(1);
     expect(miss.stderr).toContain("no transcript");
   });
 
-  // node resolves the script's own URL through symlinks but not argv[1]; bun resolves both.
-  test.skipIf(noNode)(
-    "the CLI runs under node through a symlinked path (skipped without node)",
-    () => {
-      const dir = tempDir();
-      const path = transcript(dir, "s/s.jsonl", [meta, user("ship the release")], 100);
-      symlinkSync(dirname(script), join(dir, "link"));
-      const linked = join(dir, "link", basename(script));
-      const hit = spawnSync("node", [linked, dir, "ship the"], { encoding: "utf8" });
-      expect(hit.status).toBe(0);
-      expect(hit.stdout.trim()).toBe(path);
-      const miss = spawnSync("node", [linked, dir, "absent"], { encoding: "utf8" });
-      expect(miss.status).toBe(1);
-      expect(miss.stderr).toContain("no transcript");
-    },
-  );
-
-  test.skipIf(noNode)(
-    "imports under node when argv[1] is not a file (skipped without node)",
-    () => {
-      const run = spawnSync(
-        "node",
-        [
-          "-e",
-          `import(${JSON.stringify(script)}).then((m) => console.log(typeof m.findTranscript))`,
-          "not-a-file",
-        ],
-        { encoding: "utf8" },
-      );
-      expect(run.stderr).toBe("");
-      expect(run.stdout.trim()).toBe("function");
-    },
-  );
+  test("imports under node when argv[1] is not a file", () => {
+    const run = spawnSync(
+      "node",
+      [
+        "-e",
+        `import(${JSON.stringify(script)}).then((m) => console.log(typeof m.findTranscript))`,
+        "not-a-file",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(run.stderr).toBe("");
+    expect(run.stdout.trim()).toBe("function");
+  });
 });

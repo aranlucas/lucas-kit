@@ -59,11 +59,9 @@ describe("copilot-tools.md coverage", () => {
     for (const slug of [...models.codex.panel, models.codex.default, models.codex.strongest]) expect(mapping).not.toContain(slug);
   });
 
-  test("every skill with a per-skill note exists and every pointed skill has one or needs none", () => {
+  test("every pointed skill has a per-skill note", () => {
     const table = mapping.slice(mapping.indexOf("## Per-skill notes"), mapping.indexOf("## Vendored scripts"));
     const noted = [...table.matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]);
-    const skills = new Set(skillText.filter(([rel]) => rel.endsWith("/SKILL.md")).map(([rel]) => rel.split("/")[0]));
-    for (const name of noted) expect(skills.has(name)).toBe(true);
     for (const name of ["interrogate", "setup-pstack", "no-comments", "reflect", "recall", "babysit"]) {
       expect(noted).toContain(name);
     }

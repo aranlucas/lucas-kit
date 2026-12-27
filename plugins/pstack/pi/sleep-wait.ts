@@ -56,6 +56,53 @@ function stripQuotesAndComment(line: string): string {
   return out;
 }
 
+// Sticky, so each `<<` reads its delimiter without copying the rest of the line.
+const DELIMITER = /-?\s*(?:"([^"]+)"|'([^']+)'|((?:\\.|[^\s;|&<>()"'\\])+))/y;
+
+// The delimiter of the heredoc a line opens, or undefined. Walks the raw line
+// so a `<<` inside quotes, a comment, a here-string (`<<<`), or arithmetic
+// (`$((1<<3))`) opens nothing. The delimiter may be quoted, backslash-escaped,
+// or hyphenated. An all-digit word is read as a shift, which can only leave a
+// body scanned, and that errs toward blocking.
+function heredocTerminator(line: string): string | undefined {
+  let quote: string | undefined;
+  let arithmetic = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === "\\" && quote === '"') i++;
+      else if (c === quote) quote = undefined;
+    } else if (c === "\\") i++;
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) return undefined;
+    else if (c === "(" && line[i + 1] === "(") {
+      arithmetic++;
+      i++;
+    } else if (c === ")" && line[i + 1] === ")" && arithmetic > 0) {
+      arithmetic--;
+      i++;
+    } else if (c === "<" && line[i + 1] === "<") {
+      if (line[i + 2] === "<") {
+        i += 2;
+        continue;
+      }
+      if (arithmetic > 0) {
+        i++;
+        continue;
+      }
+      DELIMITER.lastIndex = i + 2;
+      const m = DELIMITER.exec(line);
+      const word = m?.[1] ?? m?.[2] ?? m?.[3]?.replaceAll(/\\(.)/g, "$1");
+      if (word === undefined || /^\d+$/.test(word)) {
+        i++;
+        continue;
+      }
+      return word;
+    }
+  }
+  return undefined;
+}
+
 // The command text the shell would run: heredoc bodies, quoted strings, and
 // comments removed, one pass over the lines so the cost stays linear. The
 // line that opens a heredoc is kept, since commands can follow the `<<`.
@@ -68,7 +115,7 @@ function shellText(command: string): string {
       continue;
     }
     kept.push(stripQuotesAndComment(line));
-    terminator = /<<-?\s*(["']?)(\w+)\1/.exec(line)?.[2];
+    terminator = heredocTerminator(line);
   }
   return kept.join("\n");
 }

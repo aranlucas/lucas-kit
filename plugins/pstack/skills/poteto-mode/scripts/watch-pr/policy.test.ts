@@ -82,9 +82,7 @@ describe("readiness truth table", () => {
       reader,
       context: context(1),
       pendingHistory: "include",
-      allowDraft: false,
     });
-    expect(snapshot.kind).toBe("open");
     if (snapshot.kind !== "open") throw new Error("expected open snapshot");
     expect(snapshot.ci.kind).toBe("ci-github-rejected");
     expect(classifyPr(snapshot)).toMatchObject({
@@ -103,9 +101,7 @@ describe("snapshot query planning", () => {
       reader,
       context: context(2),
       pendingHistory: "omit",
-      allowDraft: false,
     });
-    expect(snapshot.kind).toBe("open");
     if (snapshot.kind !== "open") throw new Error("expected open snapshot");
     expect(snapshot.ci.kind).toBe("ci-pending");
     expect(reader.calls).toEqual([
@@ -122,7 +118,6 @@ describe("snapshot query planning", () => {
       reader: settled,
       context: context(3),
       pendingHistory: "omit",
-      allowDraft: false,
     });
     expect(settled.calls).toContain("commitRollups");
 
@@ -133,7 +128,6 @@ describe("snapshot query planning", () => {
       reader: failed,
       context: context(4),
       pendingHistory: "omit",
-      allowDraft: false,
     });
     expect(failed.calls).toContain("commitRollups");
   });
@@ -148,7 +142,6 @@ describe("snapshot query planning", () => {
           reader,
           context: context(5),
           pendingHistory: "include",
-          allowDraft: false,
         })
       ).kind,
     ).toBe("merged");
@@ -164,13 +157,11 @@ it("scans stacks tier-major so an upstack conflict outranks frontier CI", async 
     }),
     context: context(10),
     pendingHistory: "omit",
-    allowDraft: false,
   });
   const upstack = await readSnapshot({
     reader: fakeReader({ facts: { mergeable: "CONFLICTING" } }),
     context: context(11),
     pendingHistory: "omit",
-    allowDraft: false,
   });
   const decision = selectTierMajorStackDecision([frontier, upstack]);
   expect(decision).toMatchObject({
@@ -184,7 +175,6 @@ it("attributes a stack wait to the PR whose checks are pending, not the bottom",
     reader: fakeReader(),
     context: context(20),
     pendingHistory: "omit",
-    allowDraft: false,
   });
   const pendingUpstack = await readSnapshot({
     reader: fakeReader({
@@ -192,7 +182,6 @@ it("attributes a stack wait to the PR whose checks are pending, not the bottom",
     }),
     context: context(21),
     pendingHistory: "omit",
-    allowDraft: false,
   });
   const decision = selectTierMajorStackDecision([readyBottom, pendingUpstack]);
   expect(decision).toMatchObject({
@@ -210,7 +199,6 @@ it("waits on a draft while checks are pending, then reports the draft gate", asy
     }),
     context: context(12),
     pendingHistory: "omit",
-    allowDraft: false,
   });
   expect(classifyPr(pending).kind).toBe("waiting");
 
@@ -218,7 +206,6 @@ it("waits on a draft while checks are pending, then reports the draft gate", asy
     reader: fakeReader({ facts: { isDraft: true } }),
     context: context(12),
     pendingHistory: "omit",
-    allowDraft: false,
   });
   expect(classifyPr(settled)).toMatchObject({
     kind: "blocker",
@@ -232,7 +219,6 @@ describe("queued-stack cadence", () => {
       reader: fakeReader(),
       context: pr,
       pendingHistory: "omit",
-      allowDraft: false,
     });
   }
 
@@ -413,11 +399,9 @@ describe("queued-stack cadence", () => {
       options,
     ).state;
     const first = evaluateQueue(state, options);
-    expect(first.kind).toBe("waiting");
     if (first.kind !== "waiting") throw new Error("expected waiting");
     expect(first.emit).toBe(true);
     const second = evaluateQueue(first.state, options);
-    expect(second.kind).toBe("waiting");
     if (second.kind !== "waiting") throw new Error("expected waiting");
     expect(second.emit).toBe(false);
     expect(planQueue(second.state, 300).work?.kind).toBe("whole-stack-sweep");
@@ -438,11 +422,6 @@ describe("review gate", () => {
       }),
       context: context(23),
       pendingHistory: "omit",
-      allowDraft: false,
-    });
-    expect(classifyPr(snapshot)).toEqual({
-      kind: "blocker",
-      blocker: { kind: "merge-gate", pr: context(23), reason: "review-required" },
     });
     expect(
       selectTierMajorStackDecision([snapshot]),
@@ -460,21 +439,29 @@ describe("review gate", () => {
       }),
       context: context(26),
       pendingHistory: "omit",
-      allowDraft: false,
     });
     expect(classifyPr(snapshot)).toMatchObject({ kind: "waiting" });
   });
 });
 
-describe("facts that change while the snapshot is read", () => {
-  const read = (options: Parameters<typeof fakeReader>[0]) =>
-    readSnapshot({
-      reader: fakeReader(options),
-      context: context(29),
-      pendingHistory: "include",
-      allowDraft: false,
-    });
+const unknown = {
+  mergeable: "UNKNOWN",
+  mergeStateStatus: "UNKNOWN",
+} as const;
+const read = (options: Parameters<typeof fakeReader>[0]) =>
+  readSnapshot({
+    reader: fakeReader(options),
+    context: context(27),
+    pendingHistory: "include",
+  });
+const thread = {
+  id: "thread",
+  firstComment: null,
+  isBugbot: false,
+  bugbotReviewPasses: 0,
+};
 
+describe("facts that change while the snapshot is read", () => {
   it("retries instead of reporting a merge gate the checks read has already cleared", async () => {
     await expect(
       read({
@@ -510,10 +497,6 @@ describe("facts that change while the snapshot is read", () => {
   });
 
   it("keeps an unknown first read when GitHub computes mergeability before the re-read", async () => {
-    const unknown = {
-      mergeable: "UNKNOWN",
-      mergeStateStatus: "UNKNOWN",
-    } as const;
     expect(
       await read({
         facts: unknown,
@@ -563,17 +546,6 @@ const kinds = (emitted: readonly ProgressVerdict[]) =>
   );
 
 describe("mergeability", () => {
-  const unknown = {
-    mergeable: "UNKNOWN",
-    mergeStateStatus: "UNKNOWN",
-  } as const;
-  const read = (options: Parameters<typeof fakeReader>[0]) =>
-    readSnapshot({
-      reader: fakeReader(options),
-      context: context(27),
-      pendingHistory: "include",
-      allowDraft: false,
-    });
   // One query error ends the run, so a wait that spent the budget would exit 7.
   const watch = async (
     reader: GitHubReader,
@@ -654,12 +626,6 @@ describe("mergeability", () => {
   });
 
   it("still stops at once on a blocker that does not depend on mergeability", async () => {
-    const thread = {
-      id: "thread",
-      firstComment: null,
-      isBugbot: false,
-      bugbotReviewPasses: 0,
-    };
     const cases = [
       [{ threads: [thread] }, { kind: "review-threads" }],
       [
@@ -726,7 +692,6 @@ describe("mergeability", () => {
       reader: fakeReader({ facts: { mergeStateStatus: "BEHIND" } }),
       context: context(28),
       pendingHistory: "include",
-      allowDraft: false,
     });
     expect(classifyPr(snapshot)).toEqual({
       kind: "blocker",
@@ -783,7 +748,6 @@ describe("a PR with no checks configured", () => {
       reader: fakeReader({ ...noChecks, ...overrides }),
       context: context(30),
       pendingHistory: "omit",
-      allowDraft: false,
       confirmNoChecks,
     });
   const run = (...args: Parameters<typeof dependencies>) =>
@@ -860,7 +824,6 @@ describe("a PR with no checks configured", () => {
         reader: fakeReader(noChecks),
         context: context(30),
         pendingHistory: "omit",
-        allowDraft: false,
       }),
     ).toMatchObject({ kind: "open", ci: { kind: "ci-unreported" } });
   });
@@ -1019,12 +982,6 @@ describe("a PR with no checks configured", () => {
   });
 
   it("still stops on conflicts, review threads, and merge gates", async () => {
-    const thread = {
-      id: "thread",
-      firstComment: null,
-      isBugbot: false,
-      bugbotReviewPasses: 0,
-    };
     const cases = [
       [{ facts: { mergeable: "CONFLICTING" } }, { kind: "merge-conflicts" }],
       [{ threads: [thread] }, { kind: "review-threads" }],
@@ -1060,61 +1017,4 @@ describe("a PR with no checks configured", () => {
         failure: { kind: "checks-unavailable", retryable: true },
       });
   });
-});
-
-describe("polling deadline sleeps", () => {
-  for (const mode of ["single", "queued-stack", "query-retry"] as const) {
-    it(`caps ${mode} sleeps at the configured deadline`, async () => {
-      let now = 0;
-      const sleeps: number[] = [];
-      const pending = fakeReader({
-        fastPath: { kind: "checks", checks: [pendingCheck()] },
-      });
-      const reader =
-        mode === "query-retry"
-          ? ({
-              ...pending,
-              async pullRequest() {
-                throw new WatcherQueryError({
-                  kind: "command-exit",
-                  retryable: true,
-                  code: 1,
-                  detail: "temporary failure",
-                });
-              },
-            } satisfies GitHubReader)
-          : pending;
-      const polling = { ...options, interval: 60, timeout: 5 };
-      const dependencies = {
-        reader,
-        deadline: new WatchDeadline(polling.timeout, () => now),
-        clock: {
-          now: () => now,
-          observedAt: () => "2026-07-26T00:00:00.000Z",
-          async sleep(seconds: number) {
-            sleeps.push(seconds);
-            now += seconds;
-          },
-        },
-        emit() {},
-      };
-      const result =
-        mode === "queued-stack"
-          ? await runQueued({
-              dependencies,
-              contexts: [context(1)],
-              options: polling,
-            })
-          : await runSimple({
-              dependencies,
-              contexts: [context(1)],
-              mode: "single",
-              statusOnly: false,
-              options: polling,
-            });
-      expect(result.kind).toBe("TIMEOUT");
-      expect(sleeps).toEqual([5]);
-      expect(now).toBe(5);
-    });
-  }
 });

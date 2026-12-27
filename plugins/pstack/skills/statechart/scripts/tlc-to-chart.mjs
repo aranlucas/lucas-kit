@@ -205,8 +205,7 @@ const mainActions = new Set([...graph.edges, ...graph.loops].map((e) => e.action
 function readTraces(files) {
   return files.flatMap((f) => {
     const text = fs.readFileSync(f, "utf8");
-    const warning = tlcOutputWarning(text, f);
-    if (warning) console.error(`${f}: ${warning}`);
+    tlcOutputWarning(text, f);
     return parseTraces(text);
   });
 }
@@ -323,7 +322,6 @@ const coverOff =
     .some((g) => [...g.edges, ...g.loops].some((e) => readerActions.has(e.action)))
     ? "no step in TLC's graph is a reader action"
     : null;
-if (coverOff && !args.pathOnly) console.error(`--cover: drew every state, because ${coverOff}`);
 const { edges, pathNumbers, coverEdges } = chartEdges({
   args,
   now,
@@ -485,7 +483,6 @@ const regions = args.regions
       head,
     })
   : null;
-if (regions?.why) console.error(`regions: not drawn, because ${regions.why}`);
 
 const flatStates =
   args.pathOnly && chosen
@@ -790,13 +787,3 @@ const summary = {
   codeLike,
 };
 if (args.summary) fs.writeFileSync(args.summary, JSON.stringify(summary, null, 2) + "\n");
-const extraBugs = introduced.length
-  ? `, ${introduced.length} ${role === "fix" ? `new with ${L}` : `only in ${L}`}`
-  : "";
-const drawnAs = regions?.mermaid
-  ? ` of ${regions.all} in 2 regions (proved against ${regions.flat.states} states, ${regions.flat.transitions} transitions)`
-  : "";
-console.error(
-  `chart: ${summary.chartStates} states, ${summary.chartTransitions} transitions${drawnAs} from ${summary.modelStates} model states; ` +
-    `${mainClasses.length} bug(s)${extraBugs}`,
-);

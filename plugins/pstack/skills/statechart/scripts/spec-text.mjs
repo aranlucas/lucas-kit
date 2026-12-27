@@ -1,12 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BROKEN_MARK, PRIMES_OR_UNCHANGED, tlaVariables } from "./lib.mjs";
+import {
+  BROKEN_MARK,
+  PRIMES_OR_UNCHANGED,
+  splitCommentsKeepingOffsets,
+  tlaVariables,
+} from "./lib.mjs";
 
+// Block comments nest in TLA+, so the shared splitter tracks their depth.
 export const withoutComments = (spec) =>
-  fs
-    .readFileSync(spec, "utf8")
-    .replace(/\(\*[^]*?\*\)/g, " ")
-    .replace(/\\\*.*/g, " ");
+  splitCommentsKeepingOffsets(fs.readFileSync(spec, "utf8")).code;
 
 function specVariables(spec, seen) {
   const text = withoutComments(spec);

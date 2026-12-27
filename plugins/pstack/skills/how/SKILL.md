@@ -17,7 +17,7 @@ Every spawn is a `Agent` subagent with `subagent_type: "general-purpose"` and `r
 
 If the scope is ambiguous, state your interpretation and explore. The user can redirect.
 
-- **Simple** (a single module, a small utility, a narrow question such as "how does function X work"): no explorers. Spawn one explainer that explores and explains in one pass, built from `references/explainer-prompt.md` without the explorer-findings section. Go to step 4.
+- **Simple** (a single module, a small utility, a narrow question such as "how does function X work"): no explorers. Spawn one explainer built from `references/explainer-prompt.md` that explores the code itself with Read, Grep, and Glob, then explains it in one pass. Drop the Explorer Findings section and each sentence that assumes explorers already ran: the explorer clause in the opening paragraph, the first Instructions paragraph, "The explorers did the work, so you shouldn't need to re-explore from scratch", and the bullet about explorer-flagged gaps. Go to step 4.
 - **Complex** (a subsystem spanning multiple files or services, a cross-cutting feature, a full architectural overview): go to step 2.
 
 When in doubt, take the simple path.

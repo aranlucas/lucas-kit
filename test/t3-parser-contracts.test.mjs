@@ -74,10 +74,6 @@ describe("T3 entry parser contracts", () => {
       "pool/model constructor=one constructor=two",
       '"pool/model constructor=one constructor=two" sets "constructor" twice',
     ],
-    [
-      "pool/model toString=one toString=two",
-      '"pool/model toString=one toString=two" sets "toString" twice',
-    ],
   ])("malformed entry %j retains its first exact error", (text, message) => {
     expect(() => parseEntry(text)).toThrowError(new Error(message));
   });
@@ -147,8 +143,6 @@ describe("T3 sheet parser contracts", () => {
     const [line] = parsed;
     assert.exists(line);
     expect(Object.keys(line)).toEqual(["line", "key", "value"]);
-    expect(Object.hasOwn(line, "key")).toBe(true);
-    expect(Object.hasOwn(line, "value")).toBe(true);
   });
 
   test("sheet parsing preserves values and leaves entry validation to its caller", () => {

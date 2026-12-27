@@ -36,7 +36,7 @@ import { candidates, rethrowUnlessRemoved } from "../../reflect/scripts/find-tra
  */
 /** @template Value @typedef {KnownFact<Value> | Readonly<UnknownFact>} Fact */
 
-/** @typedef {{ wip: number, untracked: number }} DirtyState */
+/** @typedef {{ wip: number, untracked: number, ignored: number }} DirtyState */
 /** @typedef {{ number: number, state: string, headRefName: string, headRefOid: string }} PullRequest */
 /** @typedef {{ trunk: Fact<unknown>, head: Fact<string>, age: Fact<number>, ancestry: Fact<boolean>, dirty: Fact<DirtyState>, remote: Fact<string>, pr: Fact<PullRequest | null>, recent: Fact<boolean>, locked: Fact<string | null> }} WorktreeFacts */
 /** @typedef {[link: string, target: { id: string, name: string | undefined }]} SymlinkTarget */
@@ -92,6 +92,7 @@ export function classify(facts) {
   if (locked.known && locked.value !== null) return "hold-locked";
   if (dirty.known && dirty.value.wip > 0) return "hold-wip";
   if (dirty.known && dirty.value.untracked > 0) return "hold-untracked";
+  if (dirty.known && dirty.value.ignored > 0) return "hold-ignored";
   if (pr.known && pr.value?.state === "OPEN") return "hold-open-pr";
   if (recent.known && recent.value) return "verify-recent-chat";
   if (Object.values(facts).some((fact) => !fact.known)) return "review";
@@ -173,15 +174,17 @@ export function defaultTranscriptRoots({
     try {
       return stat(root, { throwIfNoEntry: false }) !== undefined;
     } catch (error) {
-      return !(
-        error &&
-        typeof error === "object" &&
-        "code" in error &&
-        (error.code === "ENOENT" || error.code === "ENOTDIR")
-      );
+      return !hasCode(error, "ENOENT", "ENOTDIR");
     }
   });
   return found.length ? found : [claude];
+}
+
+/** @param {unknown} error @param {...string} codes @returns {boolean} */
+function hasCode(error, ...codes) {
+  return Boolean(
+    error && typeof error === "object" && "code" in error && codes.includes(String(error.code)),
+  );
 }
 
 // APFS inode numbers pass 2^53, where two of them read as one number.
@@ -209,13 +212,7 @@ export function symlinkTargets(dir, stat = statSync) {
       try {
         return [[link, { id: fileId(link, stat), name: probe(() => realpathSync(link)).value }]];
       } catch (error) {
-        if (
-          error &&
-          typeof error === "object" &&
-          "code" in error &&
-          (error.code === "ENOENT" || error.code === "ELOOP")
-        )
-          return [];
+        if (hasCode(error, "ENOENT", "ELOOP")) return [];
         throw error;
       }
     });
@@ -231,8 +228,7 @@ export function pathSpellings(path, linksIn = symlinkTargets, stat = statSync) {
   try {
     resolved = realpathSync(path);
   } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT")
-      return [path];
+    if (hasCode(error, "ENOENT")) return [path];
     throw error;
   }
   const ancestors = [];
@@ -382,12 +378,17 @@ function dirtyState(path) {
     "status",
     "--porcelain",
     "--untracked-files=all",
+    "--ignored=matching",
     "--ignore-submodules=none",
   )
     .split("\n")
     .filter(Boolean);
-  const untracked = lines.filter((line) => line.startsWith("??")).length;
-  return { wip: lines.length - untracked, untracked };
+  // `--ignored=matching` collapses each ignored directory to one `!! dir/`
+  // entry, so the count is top-level ignored paths, not every ignored file.
+  const ignored = lines.filter((line) => line.startsWith("!!")).length;
+  const visible = lines.filter((line) => !line.startsWith("!!"));
+  const untracked = visible.filter((line) => line.startsWith("??")).length;
+  return { wip: visible.length - untracked, untracked, ignored };
 }
 
 /** @param {string} path @param {string} branch @param {string | undefined} head */
@@ -429,9 +430,13 @@ function sizeKey(label) {
 }
 
 /** @param {DirtyState} state */
-function dirtyLabel({ wip, untracked }) {
+function dirtyLabel({ wip, untracked, ignored }) {
   return (
-    [wip > 0 && `wip:${wip}`, untracked > 0 && `untracked:${untracked}`]
+    [
+      wip > 0 && `wip:${wip}`,
+      untracked > 0 && `untracked:${untracked}`,
+      ignored > 0 && `ignored:${ignored}`,
+    ]
       .filter(Boolean)
       .join(",") || "clean"
   );
@@ -606,16 +611,6 @@ function main(argv) {
   return 0;
 }
 
-// node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
-function invokedDirectly() {
-  if (!process.argv[1]) return false;
-  try {
-    return import.meta.filename === realpathSync(process.argv[1]);
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) {
+if (import.meta.main) {
   process.exitCode = main(process.argv.slice(2));
 }

@@ -2,6 +2,7 @@
 // shutdown, an abrupt parent exit, and the settle hold of a non-interactive run.
 import { assert, describe, expect, vi, test } from "vitest";
 import childProcess from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -14,16 +15,9 @@ import {
   recordWith,
   restore,
   sleep,
-  useWorld,
+  setup,
   waitFor,
 } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
-
-const exitOf = (/** @type {childProcess.ChildProcess} */ proc) =>
-  new Promise((resolve) => {
-    proc.on("exit", resolve);
-  });
 
 // A record's pid once another process has it: that one started at another time.
 const reusedBy = (/** @type {childProcess.ChildProcess} */ proc) => ({
@@ -80,18 +74,13 @@ describe("registry", () => {
     await pi.call("agent", { description: "sound", prompt: "x" }, ctx);
     const leader = w.spawn("sh", ["-c", "sleep 300 & exec sleep 0.1"], { detached: true });
     const parent = w.spawn("sleep", ["0.1"]);
-    await Promise.all([exitOf(leader), exitOf(parent)]);
-    /** @type {Promise<number>} */
-    const memberPid = new Promise((resolve) => {
-      let out = "";
-      const p = w.spawn("pgrep", ["-g", String(leader.pid)], {
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      assert.ok(p.stdout);
-      p.stdout.on("data", (d) => (out += d));
-      p.on("exit", () => resolve(Number(out.trim().split("\n")[0])));
-    });
-    const member = await memberPid;
+    await Promise.all([once(leader, "exit"), once(parent, "exit")]);
+    const member = Number(
+      childProcess
+        .execFileSync("pgrep", ["-g", String(leader.pid)], { encoding: "utf8" })
+        .split("\n")[0],
+    );
+    assert.ok(Number.isSafeInteger(member) && member > 1 && member !== leader.pid);
     expect(alive(member)).toBe(true);
     const first = pi.entries.at(0);
     assert.ok(first);
@@ -171,7 +160,7 @@ describe("registry", () => {
       },
     });
     const [first] = w.invocations();
-    const exited = exitOf(host);
+    const exited = once(host, "exit");
     host.kill("SIGKILL");
     await exited;
     const resumed = await restore(w, entries);
@@ -198,7 +187,7 @@ describe("registry", () => {
     const { w, ctx, host, entries } = await otherPi();
     const [first] = w.invocations();
     delete entries[0].data.pidStart;
-    const exited = exitOf(host);
+    const exited = once(host, "exit");
     host.kill("SIGKILL");
     await exited;
     const resumed = await restore(w, entries);
@@ -238,7 +227,7 @@ describe("registry", () => {
       const [first] = w.invocations();
       expect(entries[0].data.pidStart).toBeTypeOf("string");
       const id = entries[0].data.agent.id;
-      const exited = exitOf(host);
+      const exited = once(host, "exit");
       host.kill("SIGKILL");
       await exited;
       /** @type {import("./harness.mjs").FakePi | undefined} */
@@ -334,7 +323,7 @@ describe("registry", () => {
 
   test("a restored agent whose launching pi process was killed is stopped, and its process and the command it ran are ended", async () => {
     const { w, ctx, host, entries } = await otherPi();
-    const exited = exitOf(host);
+    const exited = once(host, "exit");
     host.kill("SIGKILL");
     await exited;
     expect(alive(w.invocations()[0].pid)).toBe(true);
@@ -384,7 +373,7 @@ describe("registry", () => {
     const reusedParent = w.spawn("sleep", ["300"], { detached: true });
     const stranger = w.spawn("sleep", ["300"], { detached: true });
     const gone = w.spawn("sleep", ["0.1"]);
-    await exitOf(gone);
+    await once(gone, "exit");
     const first = pi.entries.at(0);
     assert.ok(first);
     const entries = Object.entries({ agone: { pid: gone.pid }, areused: reusedBy(stranger) }).map(
@@ -440,7 +429,7 @@ describe("registry", () => {
           stdio: ["ignore", "pipe", "inherit"],
         },
       );
-      const exited = exitOf(host);
+      const exited = once(host, "exit");
       await w.until("grandchild");
       if (how === "SIGINT") host.kill("SIGINT");
       await exited;

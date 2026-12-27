@@ -87,6 +87,16 @@ const rules = [
     phrase: "A program of more than three owners waits for the operator's go on that size",
   },
   {
+    source: "s13#B1 operator clicks every merge",
+    file: "poteto-mode/playbooks/autopilot-full.md",
+    phrase: "the operator clicks the merge",
+  },
+  {
+    source: "s13#B1 no owner runs the merge",
+    file: "poteto-mode/playbooks/autopilot-full.md",
+    phrase: "No owner runs the merge itself.",
+  },
+  {
     source: "#188 no self-review in place of an independent one",
     file: "poteto-mode/SKILL.md",
     phrase: "Never count your own review, passing tests, or CI as the independent verdict.",
@@ -104,4 +114,18 @@ describe("port-local skill rules", () => {
       expect(readFileSync(join(skillsDir, file), "utf8")).toContain(phrase);
     });
   }
+
+  test("autopilot-full keeps no owner-merge instructions from the upstream sync", () => {
+    const text = readFileSync(
+      join(skillsDir, "poteto-mode/playbooks/autopilot-full.md"),
+      "utf8",
+    );
+    for (const stale of [
+      "The operator's gates come first",
+      "merges once steps 4 and 5 clear it",
+      "The owner merges only what you verified",
+    ]) {
+      expect(text).not.toContain(stale);
+    }
+  });
 });

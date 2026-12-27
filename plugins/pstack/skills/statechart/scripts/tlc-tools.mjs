@@ -15,7 +15,10 @@ const SET_TLC_VARS =
 const indent = (text) => text.replace(/^/gm, "  ");
 
 export function findTlc() {
-  const { TLA2TOOLS, JAVA } = process.env;
+  // TLC runs from another folder, so a relative path has to be made absolute here.
+  const absolute = (file) => (file ? path.resolve(file) : file);
+  const TLA2TOOLS = absolute(process.env.TLA2TOOLS);
+  const JAVA = absolute(process.env.JAVA);
   for (const [name, file] of Object.entries({ JAVA, TLA2TOOLS }))
     if (file && !fs.existsSync(file)) throw new Error(`${name} is ${file}, which does not exist.`);
   if (TLA2TOOLS) return { jar: TLA2TOOLS, java: JAVA || "java" };

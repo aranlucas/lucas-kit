@@ -201,7 +201,6 @@ export async function readSnapshot(args: {
   readonly reader: T.GitHubReader;
   readonly context: T.PrContext;
   readonly pendingHistory: "include" | "omit";
-  readonly allowDraft: boolean;
   readonly confirmNoChecks?: NoChecksConfirmer;
   readonly settler?: ReviewSettler;
 }): Promise<T.PrSnapshot> {
@@ -350,26 +349,6 @@ function readyContribution(
     },
   };
 }
-export function classifyPr(
-  row: T.PrSnapshot,
-  allowDraft = false
-): T.PrDecision {
-  for (const blocker of [
-    conflictBlocker(row),
-    threadBlocker(row),
-    ciBlocker(row),
-    gateBlocker(row, allowDraft),
-  ])
-    if (blocker !== null) return { kind: "blocker", blocker };
-  const wait = waitReason(row);
-  if (wait !== null)
-    return { kind: "waiting", frontier: row.context, reason: wait };
-  const ready = readyContribution(row, allowDraft);
-  if (ready === null) throw new Error("snapshot has no classified decision");
-  return ready.kind === "merged-pr"
-    ? { kind: "merged", pr: ready }
-    : { kind: "ready", pr: ready };
-}
 export function selectTierMajorStackDecision(
   rows: T.NonEmpty<T.PrSnapshot>,
   allowDraft = false
@@ -396,6 +375,17 @@ export function selectTierMajorStackDecision(
   if (prs === null || prs.length !== rows.length)
     throw new Error("stack has no classified decision");
   return { kind: "clear", prs };
+}
+export function classifyPr(
+  row: T.PrSnapshot,
+  allowDraft = false
+): T.PrDecision {
+  const decision = selectTierMajorStackDecision([row], allowDraft);
+  if (decision.kind !== "clear") return decision;
+  const [pr] = decision.prs;
+  return pr.kind === "merged-pr"
+    ? { kind: "merged", pr }
+    : { kind: "ready", pr };
 }
 export const queryBackoffSeconds = (
   interval: number,
@@ -583,7 +573,6 @@ export async function runSimple(args: {
           reader: args.dependencies.reader,
           context,
           pendingHistory: "include",
-          allowDraft: args.options.allowDraft,
           confirmNoChecks,
           settler,
         })
@@ -745,12 +734,7 @@ export function applyQueueSnapshot(
       state: { ...base, work: { kind: "whole-stack-sweep", remaining } },
       completedSweepRows: null,
     };
-  const rows = nonEmpty(
-    state.queue.flatMap((context) => {
-      const row = snapshots.get(context.number);
-      return row === undefined ? [] : [row];
-    })
-  );
+  const rows = nonEmpty(orderedRows(base));
   if (rows === null || rows.length !== state.queue.length)
     throw new Error("sweep completed without every snapshot");
   return {
@@ -789,8 +773,8 @@ export function evaluateQueue(
   state: QueueState,
   options: T.PollingOptions
 ): QueueEvaluation {
-  const active = activeRows(state);
-  if (active.length === 0) {
+  const rows = nonEmpty(activeRows(state));
+  if (rows === null) {
     const merged = nonEmpty(
       orderedRows(state).flatMap((row) =>
         row.kind === "merged"
@@ -807,8 +791,6 @@ export function evaluateQueue(
     if (merged === null) throw new Error("empty queue cannot complete");
     return { kind: "complete", state, merged };
   }
-  const rows = nonEmpty(active);
-  if (rows === null) throw new Error("active queue cannot be empty");
   const decision = selectTierMajorStackDecision(rows, options.allowDraft);
   if (decision.kind === "blocker")
     return { kind: "blocker", state, blocker: decision.blocker };
@@ -819,11 +801,11 @@ export function evaluateQueue(
       state: { ...state, frontier, lastWaitKey: null },
       merged: state.frontier,
       frontier,
-      remaining: active.length,
+      remaining: rows.length,
     };
   const reason = waitReason(rows[0]) ?? {
     kind: "merge-queue" as const,
-    unmergedCount: active.length,
+    unmergedCount: rows.length,
   };
   const key =
     reason.kind === "pending-checks"
@@ -852,21 +834,7 @@ export async function runQueued(args: {
   );
   const step = async (): Promise<StepResult<T.QueueTerminalVerdict>> => {
     state = planQueue(state, args.dependencies.clock.now());
-    if (state.work === null) {
-      const complete = evaluateQueue(state, args.options);
-      if (complete.kind !== "complete")
-        throw new Error("queue has no work while active");
-      return {
-        kind: "terminal",
-        verdict: stamp({
-          kind: "COMPLETE",
-          terminal: true,
-          exitCode: 0,
-          queue: state.queue,
-          merged: complete.merged,
-        }),
-      };
-    }
+    if (state.work === null) throw new Error("queue has no work while active");
     const context =
       state.work.kind === "whole-stack-sweep"
         ? state.work.remaining[0]
@@ -875,7 +843,6 @@ export async function runQueued(args: {
       reader: args.dependencies.reader,
       context,
       pendingHistory: "omit",
-      allowDraft: args.options.allowDraft,
       confirmNoChecks,
     });
     const applied = applyQueueSnapshot(

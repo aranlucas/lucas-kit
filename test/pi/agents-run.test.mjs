@@ -4,9 +4,7 @@ import { assert, describe, expect, test } from "vitest";
 import { readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-import { alive, flag, listAgents, resultText, sleep, useWorld, waitFor } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
+import { alive, flag, listAgents, resultText, sleep, setup, waitFor } from "@test/pi/harness.mjs";
 
 describe("agent tool", () => {
   test("foreground waits, returns the final text and agentId, and runs the exact child command", async () => {

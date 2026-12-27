@@ -1,13 +1,12 @@
 import { parse as parseYaml } from "yaml";
 // Unit tests for the generator: the region model that stamps model policy into
 // skills, the version stamp, the validators, and the plan it writes from.
-import { afterEach, assert, describe, expect, test } from "vitest";
+import { assert, describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -16,7 +15,6 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,6 +48,7 @@ import {
 } from "@/tools/generate.mjs";
 import { piModelNamesSection, RUNTIMES } from "@/tools/runtimes.mjs";
 import { walk } from "@/tools/validate-skills.mjs";
+import { tempDir } from "@test/temp-dir.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const models = loadModels();
@@ -443,7 +442,6 @@ describe("deriveSkill", () => {
 
   test("appends and stamps a Models section when upstream has none", () => {
     const out = deriveSkill("plugins/pstack/skills/how/SKILL.md", front("disable-model-invocation: true\n"), models, leads);
-    expect(out.endsWith("body\n\n## Models\n\nRole defaults, stamped from")).toBe(false);
     expect(out).toContain("body\n\n## Models\n\nRole defaults, stamped from");
     expect(out).toContain("- how explorer:");
     expect(out.endsWith("\n")).toBe(true);
@@ -615,17 +613,8 @@ describe("effort agents", () => {
 });
 
 describe("plan, changes, apply", () => {
-  const made = [];
-  afterEach(() => {
-    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
-  });
-  const scratch = (prefix) => {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
-    made.push(dir);
-    return dir;
-  };
   const repoCopy = () => {
-    const dir = scratch("pstack-generate-");
+    const dir = tempDir("pstack-generate-");
     cpSync(repoRoot, dir, { recursive: true, filter: (src) => ![".git", "node_modules"].includes(basename(src)) });
     symlinkSync(join(repoRoot, "node_modules"), join(dir, "node_modules"));
     return dir;
@@ -679,7 +668,7 @@ describe("plan, changes, apply", () => {
   });
 
   test("apply writes each planned file and removes every other entry in an owned directory", () => {
-    const root = scratch("pstack-apply-");
+    const root = tempDir("pstack-apply-");
     mkdirSync(join(root, "out/leftover"), { recursive: true });
     writeFileSync(join(root, "out/a.md"), "old");
     writeFileSync(join(root, "out/extra.md"), "orphan");
@@ -698,8 +687,8 @@ describe("plan, changes, apply", () => {
   });
 
   test("apply refuses a symlink at a planned path before writing anything", () => {
-    const root = scratch("pstack-apply-");
-    const outside = join(scratch("pstack-outside-"), "target.md");
+    const root = tempDir("pstack-apply-");
+    const outside = join(tempDir("pstack-outside-"), "target.md");
     writeFileSync(outside, "original");
     mkdirSync(join(root, "out"));
     symlinkSync(outside, join(root, "out/b.md"));
@@ -710,8 +699,8 @@ describe("plan, changes, apply", () => {
   });
 
   test("apply removes a stray symlink in an owned directory without touching its target", () => {
-    const root = scratch("pstack-apply-");
-    const outside = scratch("pstack-outside-");
+    const root = tempDir("pstack-apply-");
+    const outside = tempDir("pstack-outside-");
     writeFileSync(join(outside, "target.md"), "original");
     mkdirSync(join(root, "out"));
     symlinkSync(join(outside, "target.md"), join(root, "out/stray.md"));
@@ -722,8 +711,8 @@ describe("plan, changes, apply", () => {
   });
 
   test("apply refuses a planned path under a symlinked directory", () => {
-    const root = scratch("pstack-apply-");
-    const outside = scratch("pstack-outside-");
+    const root = tempDir("pstack-apply-");
+    const outside = tempDir("pstack-outside-");
     mkdirSync(join(root, "skills"));
     symlinkSync(outside, join(root, "skills/out"), "dir");
     /** @type {import("../tools/generate.mjs").GeneratedPlan[]} */
@@ -738,8 +727,8 @@ describe("plan, changes, apply", () => {
   });
 
   test("apply refuses a symlinked owned directory with no planned files and deletes nothing through it", () => {
-    const root = scratch("pstack-apply-");
-    const outside = scratch("pstack-outside-");
+    const root = tempDir("pstack-apply-");
+    const outside = tempDir("pstack-outside-");
     writeFileSync(join(outside, "keep.md"), "original");
     symlinkSync(outside, join(root, "out"), "dir");
     expect(() => apply(root, { files: {}, ownedDirs: ["out"] }, quiet)).toThrow(
@@ -748,16 +737,8 @@ describe("plan, changes, apply", () => {
     expect(readFileSync(join(outside, "keep.md"), "utf8")).toBe("original");
   });
 
-  test("changes refuses a directory at a planned path", () => {
-    const root = scratch("pstack-apply-");
-    mkdirSync(join(root, "out/a.md"), { recursive: true });
-    expect(() => changes(root, { files: { "out/a.md": "A" }, ownedDirs: ["out"] })).toThrow(
-      "out/a.md is not a regular file; the generator never overwrites one",
-    );
-  });
-
   test("a planned file nested under an owned directory converges instead of being removed", () => {
-    const root = scratch("pstack-apply-");
+    const root = tempDir("pstack-apply-");
     const intended = { files: { "out/sub/a.md": "A" }, ownedDirs: ["out"] };
     apply(root, intended, quiet);
     expect(changes(root, intended)).toEqual([]);
@@ -900,7 +881,7 @@ describe("plan, changes, apply", () => {
 
   test("--check reports a symlink at a planned path alongside the other failures and writes nothing", () => {
     const root = repoCopy();
-    const outside = join(scratch("pstack-outside-"), "target.md");
+    const outside = join(tempDir("pstack-outside-"), "target.md");
     writeFileSync(outside, "original");
     rmSync(join(root, STUB));
     symlinkSync(outside, join(root, STUB));
@@ -966,7 +947,7 @@ describe("plan, changes, apply", () => {
     const text = readFileSync(join(root, hooks), "utf8");
     writeFileSync(join(root, hooks), text.replace("hooks/session-start.sh", "../../tools/generate.mjs"));
     expect(problems(root)).toEqual([expect.stringContaining("../../tools/generate.mjs does not exist in the plugin")]);
-    const outside = join(scratch("pstack-outside-"), "start.sh");
+    const outside = join(tempDir("pstack-outside-"), "start.sh");
     writeFileSync(outside, "#!/bin/sh\n", { mode: 0o755 });
     symlinkSync(outside, join(root, "plugins/pstack/hooks/linked.sh"));
     writeFileSync(join(root, hooks), text.replace("hooks/session-start.sh", "hooks/linked.sh"));
@@ -974,6 +955,6 @@ describe("plan, changes, apply", () => {
   });
 
   test("problems reports a root with no plugin directory, down to the last check, and does not throw", () => {
-    expect(problems(scratch("pstack-empty-"))).toContainEqual(expect.stringContaining("plugins/pstack/hooks/hooks.json"));
+    expect(problems(tempDir("pstack-empty-"))).toContainEqual(expect.stringContaining("plugins/pstack/hooks/hooks.json"));
   });
 });

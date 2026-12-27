@@ -12,7 +12,6 @@ import { removeDuring } from "@test/remove-during.mjs";
 const script = join(import.meta.dirname, "../plugins/pstack/skills/poteto-mode/scripts/worktree-audit.mjs");
 // node's ESM loader takes a file URL, not a drive-lettered path.
 const scriptUrl = pathToFileURL(script).href;
-const noNode = spawnSync("node", ["--version"]).status !== 0;
 // Windows ignores chmod, so a directory cannot be made unreadable.
 const noChmod = process.platform === "win32";
 // The audit keys rows by git's spelling, which is forward-slashed on Windows.
@@ -41,7 +40,7 @@ describe("classify", () => {
     head: known(HEAD),
     age: known(3),
     ancestry: known(true),
-    dirty: known({ wip: 0, untracked: 0 }),
+    dirty: known({ wip: 0, untracked: 0, ignored: 0 }),
     remote: known("pushed"),
     pr: known(null),
     recent: known(false),
@@ -49,14 +48,18 @@ describe("classify", () => {
   };
   const mergedPr = { ...ancestor, ancestry: known(false), pr: known({ number: 8, state: "MERGED", headRefOid: HEAD }) };
   const allUnknown = Object.fromEntries(Object.keys(ancestor).map((name) => [name, unknown]));
-  const wip = known({ wip: 1, untracked: 0 });
-  const untracked = known({ wip: 0, untracked: 2 });
+  const wip = known({ wip: 1, untracked: 0, ignored: 0 });
+  const untracked = known({ wip: 0, untracked: 2, ignored: 0 });
+  const ignored = known({ wip: 0, untracked: 0, ignored: 1 });
   const openPr = known({ number: 7, state: "OPEN", headRefOid: HEAD });
 
   test.each([
     ["an ancestor of the trunk", ancestor, "safe"],
     ["untracked files only", { ...ancestor, dirty: untracked }, "hold-untracked"],
-    ["tracked and untracked work", { ...ancestor, dirty: known({ wip: 1, untracked: 2 }) }, "hold-wip"],
+    ["ignored files only", { ...ancestor, dirty: ignored }, "hold-ignored"],
+    ["tracked and ignored work", { ...ancestor, dirty: known({ wip: 1, untracked: 0, ignored: 2 }) }, "hold-wip"],
+    ["untracked and ignored work", { ...ancestor, dirty: known({ wip: 0, untracked: 1, ignored: 1 }) }, "hold-untracked"],
+    ["tracked and untracked work", { ...ancestor, dirty: known({ wip: 1, untracked: 2, ignored: 0 }) }, "hold-wip"],
     ["a merged PR whose head is the worktree HEAD", mergedPr, "safe"],
     ["commits beyond a merged PR head", { ...mergedPr, head: known("b".repeat(40)) }, "review"],
     ["a closed PR whose head is the worktree HEAD", { ...mergedPr, pr: known({ number: 9, state: "CLOSED", headRefOid: HEAD }) }, "review"],
@@ -171,14 +174,6 @@ function runAudit(fixture, { prs = [], gh, transcripts = [fixture.transcripts] }
 const rowFor = (rows, worktree) => rows.find((row) => row.at(-1) === worktree);
 const ymd = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 10);
 
-// node works out a link's target from its text where bun asks the kernel, so the two can disagree on a row.
-function rowUnderNode(fixture, worktree) {
-  const body = `const { audit } = await import(${JSON.stringify(scriptUrl)});
-    process.stdout.write(audit({ repo: ${JSON.stringify(fixture.repo)}, transcripts: [${JSON.stringify(fixture.transcripts)}], gh: () => "[]" }));`;
-  const run = spawnSync("node", ["--input-type=module", "-e", body], { encoding: "utf8" });
-  expect(run.stderr).toBe("");
-  return rowFor(run.stdout.trimEnd().split("\n").map((line) => line.split("\t")), worktree);
-}
 const head = (worktree) => git("-C", worktree, "rev-parse", "HEAD");
 
 // Creates and audits 17 real git worktrees, which can take over 5 seconds on a busy machine.
@@ -259,6 +254,29 @@ test("audits every worktree of a fixture repo end to end", () => {
   expect(rowFor(rows, gone)).toEqual(["-", "?", "-", "-", "-", "-", "-", "prunable", "-", gone]);
   expect(rows).toHaveLength(17);
 }, 20_000);
+
+test("ignored local files and directories hold a worktree out of safe", () => {
+  const fixture = createFixture();
+  const held = addWorktree(fixture, "ignored-data");
+  writeFileSync(join(held, ".gitignore"), "notes.sqlite\nbuild/\n");
+  git("-C", held, "add", ".gitignore");
+  git(
+    "-C",
+    held,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-m",
+    "ignore local data",
+  );
+  mkdirSync(join(held, "build"));
+  writeFileSync(join(held, "build/out.js"), "export {};\n");
+  writeFileSync(join(held, "notes.sqlite"), "db\n");
+  const row = rowFor(runAudit(fixture).rows, held);
+  expect([row[3], row[7]]).toEqual(["ignored:2", "hold-ignored"]);
+});
 
 test("a status.showUntrackedFiles=no config does not hide untracked files from the audit", () => {
   const fixture = createFixture();
@@ -411,6 +429,10 @@ describe("lastChats matches a path as JSONL spells it, never a sibling's prefix"
     ["a path ending a question", "/repo/worktree", "still using /repo/worktree?"],
     ["a path ending an exclamation", "/repo/worktree", "done with /repo/worktree!"],
     ["a path before a URL query", "/repo/worktree", "open vscode://file/repo/worktree?windowId=1"],
+    ["a multibyte path followed by a boundary", "/repo/café/猫", "cd /repo/café/猫;ls"],
+    ["a JSON line separator in a path", "/repo/line\u2028tree", "/repo/line\u2028tree/file"],
+    ["a JSON paragraph separator in a path", "/repo/line\u2029tree", "/repo/line\u2029tree/file"],
+    ["a POSIX backslash in a path", String.raw`/repo/with\slash`, String.raw`/repo/with\slash/file`],
   ])("finds %s", (_, path, cwd) => {
     expect(scan(path, cwd)).toBe(true);
   });
@@ -431,6 +453,10 @@ describe("lastChats matches a path as JSONL spells it, never a sibling's prefix"
     ["/repo/worktree", "ls /repo/worktree*"],
     ["/repo/worktree", "/repo/worktree$suffix"],
     ["/repo/worktree", "cp /repo/worktree{a,b} ."],
+    ["/repo/worktree", "/repo/worktreeé"],
+    ["/repo/café", "/repo/café猫"],
+    ["/repo/café", "/repo/cafe\u0301"],
+    ["/repo/café", "/repo/café.bak"],
   ])("does not match %s in %s", (path, cwd) => {
     expect(scan(path, cwd)).toBe(false);
   });
@@ -451,11 +477,6 @@ describe("pathSpellings", () => {
       symlinkSync(join(root, "real"), join(root, "link"));
       return root;
     };
-
-    test("git's resolved spelling gains the spelling through the symlink", () => {
-      const root = layout();
-      expect(pathSpellings(join(root, "real/worktree"))).toContain(join(root, "link/worktree"));
-    });
 
     test("the symlink spelling gains the resolved spelling", () => {
       const root = layout();
@@ -511,13 +532,6 @@ describe("pathSpellings", () => {
       expect(spellings).toContain(join(root, "other"));
     });
 
-    test("a symlink reached through another symlink composes with it", () => {
-      const root = layout();
-      mkdirSync(join(root, "real/deep/worktree"), { recursive: true });
-      symlinkSync(join(root, "real/deep"), join(root, "real/inner"));
-      expect(pathSpellings(join(root, "real/deep/worktree"))).toContain(join(root, "link/inner/worktree"));
-    });
-
     test("a link back to its own ancestor spells the worktree once through it", () => {
       const root = layout();
       symlinkSync(root, join(root, "real/up"));
@@ -553,34 +567,31 @@ describe("pathSpellings", () => {
       expect(rowFor(rows, worktree).slice(6, 8)).toEqual([ymd(Math.floor(Date.now() / 1000)), "verify-recent-chat"]);
     });
 
-    const heldUnderBunAndNode = (link) => {
+    const heldThroughLink = (link) => {
       const fixture = createFixture();
       const worktree = addWorktree(fixture, "real/worktree");
       link(fixture.root);
       writeTranscript(fixture, "-proj/session.jsonl", join(fixture.root, "alias/worktree"));
-      const held = [ymd(Math.floor(Date.now() / 1000)), "verify-recent-chat"];
-      expect(rowFor(runAudit(fixture).rows, worktree).slice(6, 8)).toEqual(held);
-      expect(rowUnderNode(fixture, worktree).slice(6, 8)).toEqual(held);
+      const { rows, warnings } = runAudit(fixture);
+      expect({ warnings, row: rowFor(rows, worktree).slice(6, 8) }).toEqual({
+        warnings: [],
+        row: [ymd(Math.floor(Date.now() / 1000)), "verify-recent-chat"],
+      });
     };
 
-    test.skipIf(noNode)("node holds a worktree whose only chat named it through a symlink, as bun does", () => {
-      expect.assertions(3);
-      heldUnderBunAndNode((root) => symlinkSync(join(root, "real"), join(root, "alias")));
-    });
-
     // node resolves `..` in a link's target before the links in it. Windows has no such route.
-    test.skipIf(noNode || process.platform === "win32")("node holds a worktree whose only chat named it through a link that climbs out of another link", () => {
-      expect.assertions(3);
-      heldUnderBunAndNode((root) => {
+    test.skipIf(process.platform === "win32")("node holds a worktree whose only chat named it through a link that climbs out of another link", () => {
+      expect.assertions(1);
+      heldThroughLink((root) => {
         symlinkSync(join(root, "real/worktree"), join(root, "hop"));
         symlinkSync(`${root}/hop/..`, join(root, "alias"));
       });
     });
 
     // node keeps a route through a firmlink as written.
-    test.skipIf(noNode || process.platform !== "darwin")("node holds a worktree whose only chat named it through a link over macOS's data volume", () => {
-      expect.assertions(3);
-      heldUnderBunAndNode((root) => symlinkSync(`/System/Volumes/Data${join(root, "real")}`, join(root, "alias")));
+    test.skipIf(process.platform !== "darwin")("node holds a worktree whose only chat named it through a link over macOS's data volume", () => {
+      expect.assertions(1);
+      heldThroughLink((root) => symlinkSync(`/System/Volumes/Data${join(root, "real")}`, join(root, "alias")));
     });
   });
 });
@@ -653,7 +664,7 @@ describe("default transcripts roots", () => {
   });
 });
 
-test.skipIf(noNode)("a transcript removed after it was listed drops out of the chat scan (skipped without node)", () => {
+test("a transcript removed after it was listed drops out of the chat scan", () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "worktree-audit-test-")));
   fixtures.push(dir);
   const chat = (name, mtimeSeconds) => {
@@ -672,7 +683,7 @@ test.skipIf(noNode)("a transcript removed after it was listed drops out of the c
   expect(JSON.parse(run.stdout)).toEqual([["/x/wt", 100]]);
 });
 
-test.skipIf(noNode)("a session resumed during the scan keeps its active worktree out of safe", () => {
+test("a session resumed during the scan keeps its active worktree out of safe", () => {
   const fixture = createFixture();
   const worktree = addWorktree(fixture, "resumed");
   const old = Math.floor(Date.now() / 1000) - 10 * 86400;

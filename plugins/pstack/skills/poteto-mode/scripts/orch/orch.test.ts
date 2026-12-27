@@ -9,6 +9,7 @@ import {
   readdir,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { realpathSync } from "node:fs";
@@ -121,19 +122,23 @@ const FORGE_FIXTURES: Readonly<
     Forge,
     {
       readonly fields: string;
+      readonly limit: string;
       readonly row: (pr: {
         number: number;
         state: FixtureState;
         head: string;
         base: string;
+        cross?: boolean;
       }) => Record<string, unknown>;
     }
   >
 > = {
   gh: {
-    fields: "number,state,headRefName,baseRefName",
-    row: ({ number, state, head, base }) => ({
+    fields: "number,state,headRefName,baseRefName,isCrossRepository",
+    limit: " --limit 1000",
+    row: ({ number, state, head, base, cross }) => ({
       number,
+      isCrossRepository: cross === true,
       state: state === "draft" ? "OPEN" : state.toUpperCase(),
       headRefName: head,
       baseRefName: base,
@@ -141,6 +146,7 @@ const FORGE_FIXTURES: Readonly<
   },
   origin: {
     fields: "number,status,headRef,baseRef",
+    limit: "",
     row: ({ number, state, head, base }) => ({
       number,
       status: state,
@@ -157,6 +163,7 @@ function forgeRows(
     state: FixtureState;
     head: string;
     base: string;
+    cross?: boolean;
   }[]
 ): string {
   return JSON.stringify(prs.map((pr) => FORGE_FIXTURES[forge].row(pr)));
@@ -167,11 +174,13 @@ async function withFakeForge<T>({
   forge,
   operation,
   currentRows,
+  openChildRows,
 }: {
   directory: string;
   forge: Forge;
   operation: () => Promise<T>;
   currentRows?: string;
+  openChildRows?: string;
 }): Promise<T> {
   const bin = join(directory, "bin");
   const outputPath = join(directory, "forge-output.txt");
@@ -192,7 +201,7 @@ async function withFakeForge<T>({
   );
   const { fields } = FORGE_FIXTURES[forge];
   const list = (filter: string, branch: string): string =>
-    `pr list ${filter} ${branch} --state all --json ${fields}`;
+    `pr list ${filter} ${branch} --state all${FORGE_FIXTURES[forge].limit} --json ${fields}`;
   const fake = join(bin, forge);
   await writeFile(
     fake,
@@ -213,7 +222,7 @@ case "$*" in
     printf '%s\\n' '${forgeRows(forge, [{ number: 10, state: "merged", head: "stack/merged", base: "main" }])}'
     ;;
   "${list("--base", "stack/open")}")
-    printf '%s\\n' '${forgeRows(forge, [
+    printf '%s\\n' '${openChildRows ?? forgeRows(forge, [
       { number: 14, state: "draft", head: "stack/draft", base: "stack/open" },
       {
         number: 15,
@@ -559,9 +568,7 @@ describe("Store", () => {
   it("lets only one of two writers racing for a stale lock replace it", async () => {
     const { directory, store } = await initializedStore();
     await store.close();
-    const exited = spawnTestProcess("true", []);
-    await exited.exited;
-    await writeFile(join(directory, ".orch.lock"), `${exited.pid}\n`);
+    await plantStaleLock(directory);
     const flags = await makeDirectory();
 
     const worker = ({
@@ -636,11 +643,7 @@ await store.close();
     expect(await readFile(join(directory, "units.tsv"), "utf8")).toBe(
       "id\ttrack\tstate\tbranch\tpr\tsha\tbrief\nA-unit\trace\tpending\t\t\t\t\n"
     );
-    expect(
-      (await readdir(directory)).filter((name) =>
-        name.startsWith(".orch.lock")
-      )
-    ).toEqual([]);
+    expect(await lockFiles(directory)).toEqual([]);
   });
 
   it("refuses a stale lock another writer is replacing, forced or not", async () => {
@@ -866,13 +869,74 @@ promises.readdir = async (path) => {
     60_000
   );
 
-  it("takes the lock with an exclusive open where hard links are unsupported", async () => {
+  it("takes the lock with a pid-bearing symlink where hard links are unsupported", async () => {
     const { directory, store } = await initializedStore();
     await store.close();
     const flags = await makeDirectory();
     const lock = join(directory, ".orch.lock");
     const patch = `promises.link = async () => {
   throw Object.assign(new Error("no hard links"), { code: "ENOTSUP" });
+};
+const { symlink } = promises;
+promises.symlink = async (target, path) => {
+  await symlink(target, path);
+  writeFileSync(flag("symlink-target"), target);
+};`;
+
+    const writer = spawnWriter({ directory, flags, name: "A", patch });
+    expect(await writer.exited).toBe(0);
+    expect(await writer.stderrText).toBe("");
+    expect(await readFlags(flags)).toEqual({
+      "A.symlink-target": expect.stringMatching(/^pid:\d+$/),
+      "A.held": "",
+    });
+    expect(await lockFiles(directory)).toEqual([]);
+
+    await symlink(`pid:${process.pid}`, lock);
+    const blocked = spawnWriter({ directory, flags, name: "B", patch });
+    expect(await blocked.exited).toBe(0);
+    expect((await readFlags(flags))["B.refused"]).toBe(`store lock held by pid ${process.pid}`);
+    await rm(lock);
+
+    const stale = (() => { const e = spawnTestProcess("true", []); return e; })();
+    await stale.exited;
+    await symlink(`pid:${stale.pid}`, lock);
+    const taker = spawnWriter({ directory, flags, name: "C", patch });
+    expect(await taker.exited).toBe(0);
+    expect(await readFlags(flags)).toMatchObject({ "C.held": "" });
+    expect(await lockFiles(directory)).toEqual([]);
+  });
+
+  it("replaces an empty lock left by a writer killed during the exclusive-open fallback, but not a fresh one", async () => {
+    const { directory, store } = await initializedStore();
+    await store.close();
+    const lock = join(directory, ".orch.lock");
+
+    await writeFile(lock, "");
+    await expect(
+      useStore(directory).units.add({ id: "u1", track: "build" })
+    ).rejects.toThrow("store lock held by pid unknown");
+
+    const old = new Date(Date.now() - 60_000);
+    await utimes(lock, old, old);
+    const reported: string[] = [];
+    const next = useStore(directory, { onStaleLock: (pid) => reported.push(pid) });
+    expect(await next.units.add({ id: "u2", track: "build" })).toMatchObject({ id: "u2" });
+    expect(reported).toEqual(["unknown"]);
+    await next.close();
+    expect(await lockFiles(directory)).toEqual([]);
+  });
+
+  it("takes the lock with an exclusive open where hard links and symlinks are unsupported", async () => {
+    const { directory, store } = await initializedStore();
+    await store.close();
+    const flags = await makeDirectory();
+    const lock = join(directory, ".orch.lock");
+    const patch = `promises.link = async () => {
+  throw Object.assign(new Error("no hard links"), { code: "ENOTSUP" });
+};
+promises.symlink = async () => {
+  throw Object.assign(new Error("no symlinks"), { code: "ENOTSUP" });
 };`;
 
     await writeFile(lock, `${process.pid}\n`);
@@ -1114,6 +1178,22 @@ promises.readFile = async (path, ...rest) => {
       });
     });
 
+    it(`ignores an open ${forge} PR that merges the trunk into a stack branch`, async () => {
+      const { directory, store } = await initializedStore();
+      const stack = await makeGitStack(directory);
+      await withFakeForge({
+        directory, forge,
+        openChildRows: forgeRows(forge, [
+          { number: 14, state: "draft", head: "stack/draft", base: "stack/open" },
+          { number: 20, state: "open", head: "main", base: "stack/open" },
+        ]),
+        operation: async () => {
+          const frontier = await store.frontier.set({ repo: stack.repo, forge });
+          expect(frontier.prs.map((row) => row.pr)).toEqual([10, 13, 11, 14]);
+        },
+      });
+    });
+
     it(`rejects unparseable ${forge} output loudly`, async () => {
       const { directory, store } = await initializedStore();
       const stack = await makeGitStack(directory);
@@ -1132,6 +1212,43 @@ promises.readFile = async (path, ...rest) => {
       });
     });
   }
+
+  it.each(["open", "closed", "merged"] as const)(
+    "resolves a local %s PR beside an open same-named fork PR on gh",
+    async (state) => {
+      const { directory, store } = await initializedStore();
+      const stack = await makeGitStack(directory);
+      await withFakeForge({
+        directory,
+        forge: "gh",
+        currentRows: forgeRows("gh", [
+          { number: 11, state, head: "stack/open", base: "stack/closed" },
+          { number: 99, state: "open", head: "stack/open", base: "main", cross: true },
+        ]),
+        operation: async () => {
+          const frontier = await store.frontier.set({ repo: stack.repo });
+          expect(frontier.prs.map((row) => row.pr)).toEqual([10, 13, 11, 14]);
+        },
+      });
+    }
+  );
+
+  it("still rejects two same-repository gh PRs on one branch beside a fork PR", async () => {
+    const { directory, store } = await initializedStore();
+    const stack = await makeGitStack(directory);
+    await withFakeForge({
+      directory,
+      forge: "gh",
+      currentRows: forgeRows("gh", [
+        { number: 11, state: "open", head: "stack/open", base: "stack/closed" },
+        { number: 12, state: "open", head: "stack/open", base: "main" },
+        { number: 99, state: "open", head: "stack/open", base: "main", cross: true },
+      ]),
+      operation: async () => {
+        await expect(store.frontier.set({ repo: stack.repo })).rejects.toThrow("multiple pull requests (#11, #12)");
+      },
+    });
+  });
 
   it("pins a branch head when a same-named tag points to another commit", async () => {
     const { directory, store } = await initializedStore();

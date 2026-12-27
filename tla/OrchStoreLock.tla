@@ -2,25 +2,20 @@
 (* The pid lock of the orch store, as N writer processes run it.
 
    Source: plugins/pstack/skills/poteto-mode/scripts/orch/store.ts
-     holderIsDead                        lines 381-392
-     acquireLock                         lines 394-540
-       create                            lines 406-419
-       lockOrHolder                      lines 424-442
-       claimed                           lines 451-479
-       takeOver                          lines 481-504
-       the release function it returns   lines 521-539
-     openStore: ensureLock, beginWrite   lines 1352-1378
-     openStore: close                    lines 1729-1746
-   and plugins/pstack/skills/poteto-mode/scripts/orch/orch.ts lines 219-240,
+     holderIsDead
+     acquireLock: create, readHolder, lockOrHolder, claimed, takeOver, and
+       the release function it returns
+     openStore: ensureLock, beginWrite, close
+   and plugins/pstack/skills/poteto-mode/scripts/orch/orch.ts runStore,
    where one CLI process opens the store, runs one operation and closes it.
 
-   Each action is one filesystem call, labelled with its line. A writer never
+   Each action is one filesystem call, labelled with its line in store.ts. A writer never
    waits for the lock: a writer that cannot get it ends at "failed", which is
-   the UserError of lines 486, 496, 500 or 515. The release does wait for the
-   claim: it stages a new one (line 533) until the claimant finishes or dies.
+   the UserError of lines 550, 562, 566 or 581. The release does wait for the
+   claim: it stages a new one (line 600) until the claimant finishes or dies.
    Crash stops a writer at any step and leaves its files in place. A crash is
    the only way to leave a step without running the finally blocks of lines
-   417 and 474-477.
+   431 and 538-541.
 
    `lock` is the lock file's actual owner. `got` is each writer's belief that
    it holds the lock. The two can differ, and the properties compare them.
@@ -29,7 +24,7 @@
    - A pid is never reused. A dead writer's pid stays dead, and no live
      process carries a pid found in a stale lock or claim.
    - process.kill(pid, 0) reports ESRCH exactly for a dead writer. A writer
-     of another user (EPERM) counts as live, as in line 390.
+     of another user (EPERM) counts as live, as in line 396.
    - Each filesystem call is atomic and every writer sees its effect at once,
      as on a local POSIX filesystem. NFS and other caching filesystems are
      outside the model.
@@ -37,27 +32,30 @@
      one that holds a file (POSIX). The mutations file shows that property
      LateWriterAcquires depends on the first half.
    - With HardLinks = FALSE, link always fails with a code other than EEXIST
-     and line 415 runs as two steps: the exclusive open, then the write.
+     and line 429 runs as two steps: the exclusive open, then the write. The
+     code tries a symlink (line 424) between the link and the exclusive open;
+     the model has no symlink step, so HardLinks = FALSE stands for a
+     filesystem with neither.
    - No call fails for a reason outside the protocol (EACCES, ENOSPC, EIO).
    - Each process calls acquireLock once and opens one store on the directory.
-     orch.ts does this. openStore itself lets a failed write retry (line 1365).
-   - The randomUUID names of lines 407 and 452 never collide.
+     orch.ts does this. openStore itself lets a failed write retry (line 1516).
+   - The randomUUID names of lines 415 and 516 never collide.
    - A live claimant keeps running. A claimant stopped for good (SIGSTOP)
      would hold the release in its retry loop; weak fairness rules that out.
 
-   Merged steps. Lines 455 and 457 touch only the private staged directory
-   and are one step. The liveness test and the rm of lines 459-460 are one
+   Merged steps. Lines 519 and 521 touch only the private staged directory
+   and are one step. The liveness test and the rm of lines 523-524 are one
    step: a dead pid stays dead, so the test cannot go stale before the rm.
-   The comparisons of lines 485 and 524 are part of the read that feeds them.
+   The comparisons of lines 549 and 589 are part of the read that feeds them.
 
    `stolen` is a ghost variable: the owners of the locks that a takeover
    removed while the lock still named the holder it was called for. Such a
-   writer was reported through onStaleLock or onLockStolen (lines 509, 512). *)
+   writer was reported through onStaleLock or onLockStolen (lines 575, 578). *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Procs,      \* the writer pids
           Forcers,    \* the writers run with --force (options.force)
-          HardLinks   \* FALSE: the filesystem has no hard links (line 415)
+          HardLinks   \* FALSE: the filesystem has no hard links (line 429)
 
 NoPid == "none"         \* no lock file; no holder read yet
 Unknown == "unknown"    \* the text read from an empty or vanished lock
@@ -88,20 +86,20 @@ Init == /\ lock = NoPid /\ blank = FALSE
 
 At(p, label) == p \notin dead /\ pc[p] = label
 Goto(p, label) == pc' = [pc EXCEPT ![p] = label]
-\* What readFile returns for a lock file that exists (lines 435, 474).
+\* What readFile returns for a lock file that exists (readHolder, line 467).
 LockText == IF blank THEN Unknown ELSE lock
 \* takeOver is running: its holder argument is set.
 InTake(p) == holder[p] # NoPid
-\* takeOver enters lockOrHolder with a fresh retry count (line 494).
+\* takeOver enters lockOrHolder with a fresh retry count (line 560).
 StartCreate(p) == Goto(p, "mkpid") /\ retries' = [retries EXCEPT ![p] = 2]
 
-\* create, line 408: write the private pid file.
+\* create, line 416: write the private pid file.
 MkPid(p) == /\ At(p, "mkpid")
             /\ pidfile' = pidfile \cup {p}
             /\ Goto(p, "link")
             /\ UNCHANGED <<lockfile, claim, staged, locals, env>>
 
-\* create, line 410: link the pid file into place, or line 415: open the
+\* create, line 418: link the pid file into place, or line 429: open the
 \* lock exclusively. Both fail with EEXIST when the lock exists.
 Link(p) == /\ At(p, "link")
            /\ IF lock # NoPid
@@ -112,23 +110,23 @@ Link(p) == /\ At(p, "link")
                      /\ Goto(p, IF HardLinks THEN "rmpid" ELSE "write")
            /\ UNCHANGED <<claim, temps, holder, retries, seen, closing, env>>
 
-\* create, line 415 after the open: write the pid through the open file. The
+\* create, line 429 after the open: write the pid through the open file. The
 \* write reaches the lock only if the lock is still the file this writer made.
 Write(p) == /\ At(p, "write")
             /\ blank' = (blank /\ lock # p)
             /\ Goto(p, "rmpid")
             /\ UNCHANGED <<lock, claim, temps, locals, env>>
 
-\* create, line 417: unlink the pid file. Then lockOrHolder returns null
-\* (line 428) or goes on to read the lock.
+\* create, line 432: unlink the pid file. Then lockOrHolder returns null
+\* (line 487) or goes on to read the lock.
 RmPid(p) == /\ At(p, "rmpid")
             /\ pidfile' = pidfile \ {p}
             /\ Goto(p, IF ~got[p] THEN "read" ELSE IF InTake(p) THEN "unclaim" ELSE "held")
             /\ UNCHANGED <<lockfile, claim, staged, locals, env>>
 
-\* lockOrHolder, lines 435-439: read the lock. ENOENT retries create twice.
-\* In acquireLock the text is the holder (line 506); in takeOver any text is
-\* a blocker (lines 494-496).
+\* lockOrHolder, lines 493-504: read the lock. ENOENT retries create twice.
+\* In acquireLock the text is the holder (line 572); in takeOver any text is
+\* a blocker (lines 560-563).
 Read(p) == /\ At(p, "read")
            /\ IF lock = NoPid /\ retries[p] > 0
                 THEN /\ retries' = [retries EXCEPT ![p] = @ - 1]
@@ -141,25 +139,25 @@ Read(p) == /\ At(p, "read")
                      /\ UNCHANGED retries
            /\ UNCHANGED <<lockfile, claim, temps, seen, got, closing, env>>
 
-\* acquireLock, lines 507-516: take over a dead holder's lock, or any lock
+\* acquireLock, lines 573-582: take over a dead holder's lock, or any lock
 \* with --force; otherwise fail.
 Judge(p) == /\ At(p, "judge")
             /\ Goto(p, IF holder[p] \in dead \/ p \in Forcers THEN "mkstaged" ELSE "failed")
             /\ UNCHANGED <<lockfile, claim, temps, locals, env>>
 
-\* claimed, lines 455-457: make the staged directory and its pid file.
+\* claimed, lines 519-521: make the staged directory and its pid file.
 MkStaged(p) == /\ At(p, "mkstaged")
                /\ staged' = staged \cup {p}
                /\ Goto(p, "readdir")
                /\ UNCHANGED <<lockfile, claim, pidfile, locals, env>>
 
-\* claimed, line 458: list the claimants.
+\* claimed, line 522: list the claimants.
 ReadDir(p) == /\ At(p, "readdir")
               /\ seen' = [seen EXCEPT ![p] = claimants]
               /\ Goto(p, IF claimants = {} THEN "rename" ELSE "sweep")
               /\ UNCHANGED <<lockfile, claim, temps, holder, retries, got, closing, env>>
 
-\* claimed, lines 459-460: remove one listed claimant's file if it is dead.
+\* claimed, lines 523-524: remove one listed claimant's file if it is dead.
 Sweep(p) == /\ At(p, "sweep")
             /\ \E c \in seen[p]:
                  /\ seen' = [seen EXCEPT ![p] = @ \ {c}]
@@ -167,8 +165,8 @@ Sweep(p) == /\ At(p, "sweep")
                  /\ Goto(p, IF seen[p] = {c} THEN "rename" ELSE "sweep")
             /\ UNCHANGED <<lockfile, tdir, temps, holder, retries, got, closing, env>>
 
-\* claimed, line 463: rename the staged directory onto the takeover
-\* directory. It fails when that directory holds a file (lines 464-470).
+\* claimed, line 527: rename the staged directory onto the takeover
+\* directory. It fails when that directory holds a file (lines 528-534).
 Rename(p) == /\ At(p, "rename")
              /\ IF claimants = {}
                   THEN /\ tdir' = TRUE
@@ -178,7 +176,7 @@ Rename(p) == /\ At(p, "rename")
                   ELSE Goto(p, "busy") /\ UNCHANGED <<claim, staged>>
              /\ UNCHANGED <<lockfile, pidfile, locals, env>>
 
-\* takeOver, lines 484-486: read the lock again behind the claim.
+\* takeOver, lines 547-551: read the lock again behind the claim.
 Reread(p) == /\ At(p, "reread")
              /\ IF lock = NoPid
                   THEN StartCreate(p)
@@ -186,7 +184,7 @@ Reread(p) == /\ At(p, "reread")
                        /\ UNCHANGED retries
              /\ UNCHANGED <<lockfile, claim, temps, holder, seen, got, closing, env>>
 
-\* takeOver, line 488: unlink the lock, whatever it holds by now.
+\* takeOver, line 553: unlink the lock, whatever it holds by now.
 TUnlink(p) == /\ At(p, "unlink")
               /\ stolen' = IF lock # NoPid /\ LockText = holder[p] THEN stolen \cup {lock} ELSE stolen
               /\ lock' = NoPid
@@ -194,7 +192,7 @@ TUnlink(p) == /\ At(p, "unlink")
               /\ StartCreate(p)
               /\ UNCHANGED <<claim, temps, holder, seen, got, closing, dead>>
 
-\* claimed, line 475: rename the takeover directory back to the staged path.
+\* claimed, line 539: rename the takeover directory back to the staged path.
 Unclaim(p) == /\ At(p, "unclaim")
               /\ IF tdir
                    THEN tdir' = FALSE /\ claimants' = {} /\ staged' = staged \cup {p}
@@ -202,8 +200,8 @@ Unclaim(p) == /\ At(p, "unclaim")
               /\ Goto(p, "discard")
               /\ UNCHANGED <<lockfile, pidfile, locals, env>>
 
-\* claimed, lines 465 and 476: remove the staged directory. A refused claim
-\* ends takeOver (line 500) but makes the release try again (line 533).
+\* claimed, lines 529 and 540: remove the staged directory. A refused claim
+\* ends takeOver (line 566) but makes the release try again (line 599).
 Discard(p) == /\ p \notin dead
               /\ pc[p] \in {"busy", "discard"}
               /\ staged' = staged \ {p}
@@ -212,21 +210,21 @@ Discard(p) == /\ p \notin dead
                            ELSE IF got[p] THEN "held" ELSE "failed")
               /\ UNCHANGED <<lockfile, claim, pidfile, locals, env>>
 
-\* store.close, lines 1729-1745: the holder chooses when to release. The
-\* release runs behind the claim, so it starts by staging one (line 534).
+\* store.close, lines 1877-1894: the holder chooses when to release. The
+\* release runs behind the claim, so it starts by staging one (line 600).
 Close(p) == /\ At(p, "held")
             /\ closing' = [closing EXCEPT ![p] = TRUE]
             /\ Goto(p, "mkstaged")
             /\ UNCHANGED <<lockfile, claim, temps, holder, retries, seen, got, env>>
 
-\* release, line 524: read the lock and compare it with the own pid.
+\* release, line 589: read the lock and compare it with the own pid.
 RelRead(p) == /\ At(p, "relread")
               /\ IF lock = p /\ ~blank
                    THEN Goto(p, "relunlink") /\ UNCHANGED got
                    ELSE Goto(p, "unclaim") /\ got' = [got EXCEPT ![p] = FALSE]
               /\ UNCHANGED <<lockfile, claim, temps, holder, retries, seen, closing, env>>
 
-\* release, line 525: unlink the lock, whatever it holds by now.
+\* release, line 591: unlink the lock, whatever it holds by now.
 RelUnlink(p) == /\ At(p, "relunlink")
                 /\ lock' = NoPid
                 /\ blank' = FALSE
@@ -283,7 +281,7 @@ OneHolder == Cardinality(Holders \ stolen) <= 1
 \* The lock file names the live writer that believes it holds the lock.
 LockNamesHolder == \A p \in Holders \ stolen: lock = p
 
-\* A writer between its claim (line 463) and its release of it (line 475):
+\* A writer between its claim (line 527) and its release of it (line 539):
 \* a takeover replacing the lock, or a release removing its own.
 Claiming(p) == \/ InTake(p) /\ pc[p] \in {"reread", "unlink", "mkpid", "link", "write",
                                           "rmpid", "read", "unclaim"}
@@ -304,7 +302,7 @@ NoResidue == \A p \in Procs \ dead:
 
 Moved(p, from, to) == pc[p] = from /\ pc'[p] = to
 
-\* (2) The unlink of line 488 removes the lock that line 484 read, the lock
+\* (2) The unlink of line 553 removes the lock that line 547 read, the lock
 \* of the holder takeOver was called for.
 TakeoverRemovesNamedLock ==
   [][\A p \in Procs: Moved(p, "unlink", "mkpid") /\ lock # NoPid => LockText = holder[p]]_vars
@@ -313,7 +311,7 @@ TakeoverRemovesNamedLock ==
 TakeoverSparesLiveHolder ==
   [][\A p \in Procs \ Forcers: Moved(p, "unlink", "mkpid") => lock \in dead \cup {NoPid}]_vars
 
-\* (3) The unlink of line 525 removes only the releasing writer's own lock.
+\* (3) The unlink of line 591 removes only the releasing writer's own lock.
 ReleaseRemovesOwnLock ==
   [][\A p \in Procs: Moved(p, "relunlink", "unclaim") => lock \in {p, NoPid}]_vars
 

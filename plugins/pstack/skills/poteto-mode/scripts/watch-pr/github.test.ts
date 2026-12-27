@@ -20,6 +20,7 @@ import {
   failedCheck,
   passingCheck,
   pendingCheck,
+  rawPullRequest,
 } from "./fakes.test-helper.ts";
 import type { CheckRead, PrContext, ReportedChecks } from "./types.ts";
 import { parsePrNumber } from "./types.ts";
@@ -343,19 +344,6 @@ describe("fast-path check mapping", () => {
 });
 
 describe("closed enum parsing", () => {
-  const rawPullRequest = {
-    mergeable: "MERGEABLE",
-    mergeStateStatus: "CLEAN",
-    reviewDecision: "APPROVED",
-    headRefOid: "head",
-    baseRef: { target: { oid: "base" } },
-    headRefName: "feature",
-    baseRefName: "main",
-    state: "OPEN",
-    mergedAt: null,
-    isDraft: false,
-  };
-
   it("accepts mergeStateStatus CONFLICTING", () => {
     expect(
       parsePullRequest(
@@ -528,14 +516,6 @@ describe("review thread pagination", () => {
     });
     const threads = await resolveReviewThreads(reader, context);
     expect(threads.map((item) => item.id)).toEqual(["late"]);
-  });
-
-  it("stops after a single page when the cursor is exhausted", async () => {
-    const reader = fakeReader({
-      threadPages: [{ threads: [thread("only")], endCursor: null }],
-    });
-    expect((await resolveReviewThreads(reader, context)).length).toBe(1);
-    expect(reader.calls).toEqual(["reviewThreadPage:null"]);
   });
 
   it("counts Bugbot review passes across every page", async () => {

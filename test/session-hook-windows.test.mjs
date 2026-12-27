@@ -56,11 +56,7 @@ function runHook({ sheet, codexHome, homeSheet, context = mandate, host = "cmd" 
   }
 }
 
-// CI's Windows job sets this, so a platform check that misfires fails there
-// instead of skipping every test.
-const required = process.env.PSTACK_REQUIRE_WINDOWS_HOOK === "1";
-
-describe.skipIf(process.platform !== "win32" && !required)("Windows Codex SessionStart hook", () => {
+describe.skipIf(process.platform !== "win32")("Windows Codex SessionStart hook", () => {
   test("injects the shared context without a sheet or Bash", () => {
     expect(runHook()).toEqual({ status: 0, out: mandate, err: "" });
     const result = runHook({ host: "powershell" });

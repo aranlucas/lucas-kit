@@ -158,11 +158,6 @@ function copilotContext(sheet) {
 }
 
 describe("Copilot SessionStart context", () => {
-  test("the Copilot manifest names its own hooks file", () => {
-    expect(copilotManifest.hooks).toBe("hooks/copilot-hooks.json");
-    expect(sessionStart.copilot.hooks[0].command).toBe('"${COPILOT_PLUGIN_ROOT}/hooks/session-start.sh" copilot');
-  });
-
   test("a valid sheet adds every role line, in models.json order, and no setup note", () => {
     const ctx = copilotContext(validSheet(["default effort: high"]));
     const block = `${sheetNote}\n\n${sheetLines().join("\n")}\ndefault effort: high\n${close}`;

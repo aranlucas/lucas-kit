@@ -4,9 +4,7 @@
 import { expect, test } from "vitest";
 
 import { isForegroundWait } from "@/plugins/pstack/pi/sleep-wait.ts";
-import { useWorld, waitFor } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
+import { setup, waitFor } from "@test/pi/harness.mjs";
 
 const waits = [
   "sleep 20", "  sleep 2.5 && ls", "npm test; sleep 30", "sleep 5 && gh pr checks 1", "(sleep 30; ls)", "ls\nsleep 10", "sleep 1m", "sleep 2s",
@@ -14,7 +12,9 @@ const waits = [
   "env sleep 30", "command sleep 30", "/bin/sleep 30", "time sleep 30", "nohup sleep 30", "FOO=1 sleep 30", "sudo sleep 30",
   "sleep infinity", "sleep 1m30s", "echo $(sleep 30)", "{ sleep 30; }", "! sleep 30", "sleep 30|cat", "sleep 3 || true", "sleep 30 2>&1",
   "\tsleep 30", "sleep 30;", "tail -f log & sleep 30 ; kill %1", "sleep 30 && echo done", "sleep 30 &&\nls",
-  "# don't poll\nsleep 30\necho 'done'", "cat <<EOF && sleep 30\nbody\nEOF", "sleep 30 &>/dev/null", "sleep 30 & sleep 30",
+  "# don't poll\nsleep 30\necho 'done'", "cat <<EOF && sleep 30\nbody\nEOF",
+  "cat <<< hi\nsleep 30", "echo $((1<<3))\nsleep 30", "echo $((x << 2))\nsleep 30", "(( y = 1 << 4 ))\nsleep 30", 'cat <<"EOF" && sleep 30\nbody\nEOF',
+  "echo '<<EOF'\nsleep 30", "echo hi # <<EOF\nsleep 30", "sleep 30 &>/dev/null", "sleep 30 & sleep 30",
 ];
 
 const notWaits = [
@@ -22,6 +22,8 @@ const notWaits = [
   "grep sleep src", 'echo "sleep 30"', 'echo "x; sleep 30; y"', "echo 'sleep 30'", "./sleep-test.sh 30", "gsleep 30", "sleep", "wait",
   "cat <<EOF > a.sh\nsleep 30\nEOF", "cat <<'EOF'\nsleep 30\nEOF", "ls # then; sleep 30", "sleep 1 && sleep 1", "sleep 30&", "sleep 30 & sleep 1",
   "echo \"it's\" # sleep 30", "cat <<EOF\nsleep 30\nEOF\necho 'ok'",
+  "cat <<END-OF-FILE\nsleep 30\nEND-OF-FILE", "cat <<-EOF\nsleep 30\nEOF", 'cat <<"EOF"\nsleep 30\nEOF', "cat <<\\EOF\nsleep 30\nEOF", 'cat <<"END OF"\nsleep 30\nEND OF',
+  "cat <<<hi <<EOF\nsleep 30\nEOF", "echo $((1<<3)); cat <<EOF\nsleep 30\nEOF",
 ];
 
 // Documented misses: the shell would wait, the rule lets it through.
@@ -59,6 +61,9 @@ test("a 200 KB adversarial command line classifies in well under a second", () =
     `${"cat <<A\n".repeat(n / 8)}`,
     `sleep${" ".repeat(n)};`,
     `${"# ".repeat(n / 2)}`,
+    `${"<< ".repeat(n / 3)}`,
+    `${"<<'a ".repeat(n / 5)}`,
+    `${"$((<<".repeat(n / 5)}`,
     `${"sleep 30 && ".repeat(n / 12)}true`,
   ];
   for (const input of inputs) {

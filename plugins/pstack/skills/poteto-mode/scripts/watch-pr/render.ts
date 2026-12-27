@@ -78,12 +78,7 @@ function threadLine(thread: T.ReviewThread): string {
     (comment?.body ?? "").split(/\r?\n/, 1)[0]?.slice(0, 180) ?? "",
   ].join(" ");
 }
-type StatusQueryBlocker = {
-  readonly kind: "status-query";
-  readonly failures: number;
-  readonly failure: Pick<T.QueryFailure, "kind" | "detail">;
-};
-function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
+function renderBlocker(blocker: T.BlockerVerdict["blocker"]): string {
   switch (blocker.kind) {
     case "merge-conflicts":
       return [
