@@ -246,12 +246,6 @@
       "since": "1.0.14",
       "upstream": "not-proposed"
     },
-    "plugins/pstack/skills/poteto-mode/scripts/worktree-audit.mjs": {
-      "kind": "policy",
-      "why": "Counts top-level ignored paths from `git status --ignored=matching` in the dirty state, prints them as `ignored:N` in the DIRTY column, and buckets any worktree with ignored paths as `hold-ignored` so unique ignored local data such as a database pauses the prune until the operator confirms the ignored set regenerates, instead of classifying the worktree clean and safe.",
-      "since": "1.0.22",
-      "upstream": "not-proposed"
-    },
     "plugins/pstack/skills/principle-attack-the-premise/SKILL.md": {
       "kind": "policy",
       "why": "Adds a Pattern line that replaces the per-actor census with a rerunnable falsifying check when the premise is not about actors.",
@@ -354,6 +348,12 @@
       "since": "0.9.21",
       "upstream": "not-proposed"
     },
+    "plugins/pstack/skills/typescript-best-practices/references/patterns.md": {
+      "kind": "policy",
+      "why": "Validates nonnegative durations in the range constructor because a TypeScript number also accepts negative values.",
+      "since": "1.0.22",
+      "upstream": "not-proposed"
+    },
     "plugins/pstack/skills/why/references/epistemics.md": {
       "kind": "policy",
       "why": "Adds the Claims about human decisions section that five other files cite for keeping a ruling's original wording and scope.",
@@ -370,6 +370,14 @@
       "kind": "policy",
       "why": "Adds a step that applies the human-rulings epistemics, and gives the Direct-claim example a URL the link validator resolves.",
       "since": "0.9.17",
+      "upstream": "not-proposed"
+    }
+  },
+  "cursor-team-kit": {
+    "plugins/pstack/skills/make-pr-easy-to-review/SKILL.md": {
+      "kind": "policy",
+      "why": "Checks the pull request commit before rewriting history so a branch with the same name in a fork cannot select the wrong tree.",
+      "since": "1.0.22",
       "upstream": "not-proposed"
     }
   },
