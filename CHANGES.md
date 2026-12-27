@@ -2,6 +2,18 @@
 
 This file is the release changelog, with one entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## [1.0.22](https://github.com/aranlucas/lucas-kit/compare/v1.0.21...v1.0.22) (2026-12-25)
+
+
+### Bug Fixes
+
+* refuse to pack a skill without a name or description ([#64](https://github.com/aranlucas/lucas-kit/issues/64)) ([7e015a1](https://github.com/aranlucas/lucas-kit/commit/7e015a11eea8e74511cf21e25b1ec4b2f600e113))
+
+
+### Performance Improvements
+
+* skip old transcripts in the worktree audit scan ([#66](https://github.com/aranlucas/lucas-kit/issues/66)) ([46ac39f](https://github.com/aranlucas/lucas-kit/commit/46ac39fbed0470749e6d9df726ecdd22e608bbbb))
+
 ## [1.0.21](https://github.com/aranlucas/lucas-kit/compare/v1.0.20...v1.0.21) (2026-12-23)
 
 
