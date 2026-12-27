@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { main } from "./cli.ts";
 import { WatchDeadline } from "./deadline.ts";
-import { fakeReader, type FakeReaderOptions } from "./fakes.test-helper.ts";
+import {
+  fakeReader,
+  testRuntime,
+  type FakeReaderOptions,
+} from "./fakes.test-helper.ts";
 import { WatcherQueryError } from "./types.ts";
 import { runSimple } from "./policy.ts";
 import { renderPretty } from "./render.ts";
@@ -248,22 +252,6 @@ describe("review settle window", () => {
   });
 });
 
-function cliRuntime(reader: GitHubReader, stdout: string[]) {
-  return {
-    reader,
-    deadline: new WatchDeadline(0, () => 0),
-    clock: {
-      now: () => 0,
-      observedAt: () => at(100),
-      async sleep() {
-        throw new Error("test unexpectedly slept");
-      },
-    },
-    stdout: (value: string) => stdout.push(value),
-    stderr: () => {},
-  };
-}
-
 describe("watch-pr --settle", () => {
   const recent: ReviewActivity = {
     authorLogin: "author",
@@ -275,37 +263,32 @@ describe("watch-pr --settle", () => {
   };
 
   it("disables the window at 0 and reads no review activity", async () => {
-    const stdout: string[] = [];
     const reader = fakeReader({ reviewActivity: recent });
-    expect(
-      await main(["--pr", "1", "--settle", "0"], cliRuntime(reader, stdout))
-    ).toBe(0);
+    const { stdout, runtime } = testRuntime(reader, at(100));
+    expect(await main(["--pr", "1", "--settle", "0"], runtime)).toBe(0);
     expect(JSON.parse(stdout[0] ?? "")).toMatchObject({ kind: "READY" });
     expect(reader.calls).not.toContain("reviewActivity");
   });
 
   it("shows the settling state in the --status-only table and JSON", async () => {
-    const pretty: string[] = [];
-    await main(
-      ["--pr", "1", "--status-only", "--pretty"],
-      cliRuntime(fakeReader({ reviewActivity: recent }), pretty)
+    const status = async (
+      reviewActivity: ReviewActivity,
+      ...flags: string[]
+    ) => {
+      const { stdout, runtime } = testRuntime(
+        fakeReader({ reviewActivity }),
+        at(100)
+      );
+      await main(["--pr", "1", "--status-only", ...flags], runtime);
+      return stdout;
+    };
+    expect((await status(recent, "--pretty")).join("")).toContain(
+      "| ✅, ⏳ settling, 4m left |"
     );
-    expect(pretty.join("")).toContain("| ✅, ⏳ settling, 4m left |");
-    const eyes: string[] = [];
-    await main(
-      ["--pr", "1", "--status-only", "--pretty"],
-      cliRuntime(
-        fakeReader({ reviewActivity: { ...recent, items: [bot(40, true)] } }),
-        eyes
-      )
-    );
-    expect(eyes.join("")).toContain("| ✅, 👀 reviewing, 29m left |");
-    const json: string[] = [];
-    await main(
-      ["--pr", "1", "--status-only"],
-      cliRuntime(fakeReader({ reviewActivity: recent }), json)
-    );
-    expect(JSON.parse(json[0] ?? "").rows[0].settle).toEqual({
+    expect(
+      (await status({ ...recent, items: [bot(40, true)] }, "--pretty")).join("")
+    ).toContain("| ✅, 👀 reviewing, 29m left |");
+    expect(JSON.parse((await status(recent))[0] ?? "").rows[0].settle).toEqual({
       kind: "settling",
       since: { at: at(0), source: "push" },
       lastActivityAt: at(40),
@@ -316,11 +299,11 @@ describe("watch-pr --settle", () => {
   });
 
   it("does not settle a queued stack's status table", async () => {
-    const json: string[] = [];
     const reader = fakeReader({ reviewActivity: recent });
+    const { stdout: json, runtime } = testRuntime(reader, at(100));
     await main(
       ["--queued-stack", "--stack-prs", "1", "--status-only"],
-      cliRuntime(reader, json)
+      runtime
     );
     expect(JSON.parse(json[0] ?? "").rows[0].settle).toEqual({ kind: "off" });
     expect(reader.calls).not.toContain("reviewActivity");

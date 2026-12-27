@@ -5,9 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { registerPathSkills } from "@/plugins/pstack/pi/path-skills.ts";
-import { pluginRoot, useWorld } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
+import { pluginRoot, setup } from "@test/pi/harness.mjs";
 
 /**
  * @param {string} toolName

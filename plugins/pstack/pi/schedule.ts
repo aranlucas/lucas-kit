@@ -31,6 +31,9 @@ const wakeupParams = Type.Object({
 export class Scheduler {
   private wakeup?: NodeJS.Timeout;
   private loop?: NodeJS.Timeout;
+  // The first prompt of a /loop issued while a run was in flight. It has its
+  // own slot, so a later run's schedule_wakeup (replace or stop) cannot take it.
+  private start?: NodeJS.Timeout;
   // A self-paced loop has no timer of its own while its iteration runs, so
   // this is what /loop stop finds then.
   private selfPaced = false;
@@ -69,6 +72,27 @@ export class Scheduler {
     this.wakeup.unref();
   }
 
+  queueStart(prompt: string, ctx: ExtensionContext): void {
+    this.cancelStart();
+    const deliver = () => {
+      if (!ctx.isIdle()) {
+        this.start = setTimeout(deliver, IDLE_RETRY_MS).unref();
+        return;
+      }
+      this.start = undefined;
+      this.fire(prompt);
+    };
+    this.start = setTimeout(deliver, 0);
+    this.start.unref();
+  }
+
+  private cancelStart(): boolean {
+    const had = this.start !== undefined;
+    clearTimeout(this.start);
+    this.start = undefined;
+    return had;
+  }
+
   cancelWakeup(): boolean {
     const had = this.wakeup !== undefined;
     clearTimeout(this.wakeup);
@@ -97,10 +121,11 @@ export class Scheduler {
   // which seals the wakeup slot against it.
   stopAll(midRun = false): boolean {
     const wakeup = this.cancelWakeup();
+    const start = this.cancelStart();
     const selfPaced = this.selfPaced;
     this.selfPaced = false;
     if (midRun) this.sealed = true;
-    return this.stopLoop() || wakeup || selfPaced;
+    return this.stopLoop() || wakeup || start || selfPaced;
   }
 }
 
@@ -217,11 +242,12 @@ export function registerSchedule(pi: ExtensionAPI, scheduler: Scheduler, oneShot
       // sendUserMessage only starts the run, and a one-shot run disposes the
       // session as soon as the command returns, so there the command waits it out.
       const fire = async (prompt: string) => {
-        // The slot is sealed against the run in flight, so the loop's first
-        // prompt takes the slot and runs once that run has settled. Its own
-        // re-arm then comes from a later run and is not refused.
+        // The wakeup slot is sealed against the run in flight, and the loop's
+        // first prompt waits in its own slot until the session is idle, so a
+        // run that starts before then cannot replace or cancel it. Its own
+        // re-arm comes from a later run and is not refused.
         if (midRun) {
-          scheduler.scheduleWakeup(0, prompt, ctx);
+          scheduler.queueStart(prompt, ctx);
           ctx.ui.notify("The loop starts once the session is idle.", "info");
           return;
         }

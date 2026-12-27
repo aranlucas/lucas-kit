@@ -1,3 +1,4 @@
+import { graphqlArgs } from "./graphql.ts";
 import { WatcherQueryError } from "./types.ts";
 import { nullableText, object, text, type LandingRevision } from "./landing.ts";
 import type { WatchClock } from "./policy.ts";
@@ -219,19 +220,7 @@ export async function readReviewActivity(
   headRefOid: string
 ): Promise<ReviewActivity> {
   const { head, ...activity } = parseReviewActivity(
-    await runJson([
-      "gh",
-      "api",
-      "graphql",
-      "-f",
-      `query=${REVIEW_ACTIVITY_QUERY}`,
-      "-f",
-      `owner=${context.owner}`,
-      "-f",
-      `repo=${context.repo}`,
-      "-F",
-      `pr=${context.number}`,
-    ])
+    await runJson(graphqlArgs(REVIEW_ACTIVITY_QUERY, context))
   );
   if (head === null) return { ...activity, headPushedAt: null };
   try {

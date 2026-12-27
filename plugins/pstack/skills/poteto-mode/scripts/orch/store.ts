@@ -4,11 +4,14 @@ import type { Dirent } from "node:fs";
 import {
   access,
   link,
+  lstat,
   mkdir,
   readFile,
   readdir,
+  readlink,
   rename,
   rm,
+  symlink,
   unlink,
   writeFile,
 } from "node:fs/promises";
@@ -17,7 +20,11 @@ import { basename, dirname, join, resolve } from "node:path";
 const UNIT_HEADER = "id\ttrack\tstate\tbranch\tpr\tsha\tbrief";
 const LEDGER_HEADER = "pr\tsha\tverdict\tevidence\tverifier\tts";
 const LOCK_FILE = ".orch.lock";
+const LOCK_LINK_PREFIX = "pid:";
 const TAKEOVER_DIR = ".orch.lock.takeover";
+// An empty lock is a writer between the exclusive open and its pid write, or
+// one killed there. Only an empty lock this old is treated as abandoned.
+const EMPTY_LOCK_GRACE_MS = 5000;
 
 export type Verdict =
   | "live-ui-verified"
@@ -401,7 +408,9 @@ async function acquireLock(
   // A writer killed between an exclusive open and its write leaves an empty
   // lock, which names no pid to judge dead. The pid goes into a private file
   // that is hard-linked into place, so the lock appears with its pid in it.
-  // A filesystem without hard links gets the exclusive open.
+  // A filesystem without hard links gets a symlink whose target carries the
+  // pid, which is atomic the same way, and only a filesystem without either
+  // gets the exclusive open.
   const create = async (): Promise<void> => {
     const pidFile = `${path}.${pid}.${randomUUID()}`;
     await writeFile(pidFile, `${pid}\n`, { flag: "wx" });
@@ -411,10 +420,61 @@ async function acquireLock(
       if (errorCode(error) === "EEXIST") {
         throw error;
       }
-      await writeFile(path, `${pid}\n`, { flag: "wx" });
+      try {
+        await symlink(`${LOCK_LINK_PREFIX}${pid}`, path);
+      } catch (linkError) {
+        if (errorCode(linkError) === "EEXIST") {
+          throw linkError;
+        }
+        await writeFile(path, `${pid}\n`, { flag: "wx" });
+      }
     } finally {
       await unlink(pidFile).catch(() => {});
     }
+  };
+
+  // The lock is a regular file holding the pid or a symlink whose target
+  // carries it. Resolves to null when the lock vanished. Every create
+  // publishes the pid atomically except the exclusive-open fallback, so an
+  // empty lock is "" (abandoned) once older than the grace period and
+  // "unknown" (possibly a live writer mid-create) before that.
+  const readHolder = async (): Promise<string | null> => {
+    let stat;
+    try {
+      stat = await lstat(path);
+    } catch (error) {
+      if (errorCode(error) === "ENOENT") {
+        return null;
+      }
+      throw error;
+    }
+    if (stat.isSymbolicLink()) {
+      let target: string;
+      try {
+        target = await readlink(path);
+      } catch (error) {
+        if (errorCode(error) === "ENOENT") {
+          return null;
+        }
+        throw error;
+      }
+      return target.startsWith(LOCK_LINK_PREFIX)
+        ? target.slice(LOCK_LINK_PREFIX.length)
+        : "unknown";
+    }
+    let text: string;
+    try {
+      text = (await readFile(path, "utf8")).trim();
+    } catch (error) {
+      if (errorCode(error) === "ENOENT") {
+        return null;
+      }
+      throw error;
+    }
+    if (text === "" && Date.now() - stat.mtimeMs < EMPTY_LOCK_GRACE_MS) {
+      return "unknown";
+    }
+    return text;
   };
 
   // Resolves to null once this writer holds the lock, or to the pid in the
@@ -431,11 +491,16 @@ async function acquireLock(
         }
       }
       try {
-        return (await readFile(path, "utf8")).trim() || "unknown";
-      } catch (error) {
-        if (errorCode(error) !== "ENOENT" || retries === 0) {
-          return "unknown";
+        const holder = await readHolder();
+        if (holder === null) {
+          if (retries === 0) {
+            return "unknown";
+          }
+          continue;
         }
+        return holder;
+      } catch {
+        return "unknown";
       }
     }
   };
@@ -479,15 +544,17 @@ async function acquireLock(
 
   const takeOver = async (holder: string): Promise<void> => {
     const replaced = await claimed(async () => {
-      try {
-        const current = (await readFile(path, "utf8")).trim() || "unknown";
+      const current = await readHolder();
+      if (current !== null) {
         if (current !== holder) {
           throw new UserError(`store lock held by pid ${current}`);
         }
-        await unlink(path);
-      } catch (error) {
-        if (errorCode(error) !== "ENOENT") {
-          throw error;
+        try {
+          await unlink(path);
+        } catch (error) {
+          if (errorCode(error) !== "ENOENT") {
+            throw error;
+          }
         }
       }
       const blocker = await lockOrHolder();
@@ -504,8 +571,8 @@ async function acquireLock(
 
   const holder = await lockOrHolder();
   if (holder !== null) {
-    if (holderIsDead(holder)) {
-      options.onStaleLock?.(holder);
+    if (holder === "" || holderIsDead(holder)) {
+      options.onStaleLock?.(holder === "" ? "unknown" : holder);
       await takeOver(holder);
     } else if (options.force) {
       options.onLockStolen?.(holder);
@@ -519,13 +586,13 @@ async function acquireLock(
   // dies, and the next claim sweeps a dead one, so the release tries again.
   return async (): Promise<void> => {
     const removeOwn = async (): Promise<void> => {
-      try {
-        if ((await readFile(path, "utf8")).trim() === pid) {
+      if ((await readHolder()) === pid) {
+        try {
           await unlink(path);
-        }
-      } catch (error) {
-        if (errorCode(error) !== "ENOENT") {
-          throw error;
+        } catch (error) {
+          if (errorCode(error) !== "ENOENT") {
+            throw error;
+          }
         }
       }
     };
@@ -1070,6 +1137,10 @@ interface ForgePullRequestQuery {
   readonly stateField: string;
   readonly headField: string;
   readonly baseField: string;
+  // Set when the forge reports PRs opened from a fork of the same branch name.
+  readonly crossRepositoryField: string | null;
+  // gh lists 30 PRs by default and drops the rest without an error.
+  readonly limitArgs: readonly string[];
   readonly states: ReadonlyMap<string, FrontierPrState>;
 }
 
@@ -1080,6 +1151,8 @@ const FORGE_PULL_REQUEST_QUERIES: Readonly<
     stateField: "state",
     headField: "headRefName",
     baseField: "baseRefName",
+    crossRepositoryField: "isCrossRepository",
+    limitArgs: ["--limit", "1000"],
     states: new Map<string, FrontierPrState>([
       ["OPEN", "OPEN"],
       ["MERGED", "MERGED"],
@@ -1090,6 +1163,8 @@ const FORGE_PULL_REQUEST_QUERIES: Readonly<
     stateField: "status",
     headField: "headRef",
     baseField: "baseRef",
+    crossRepositoryField: null,
+    limitArgs: [],
     states: new Map<string, FrontierPrState>([
       ["open", "OPEN"],
       ["draft", "OPEN"],
@@ -1111,6 +1186,7 @@ interface ForgePullRequest {
   readonly state: FrontierPrState;
   readonly branch: string;
   readonly base: string;
+  readonly crossRepository: boolean;
 }
 
 function runTool({
@@ -1160,10 +1236,17 @@ function listPullRequests({
       branch,
       "--state",
       "all",
+      ...query.limitArgs,
       "--json",
-      ["number", query.stateField, query.headField, query.baseField].join(
-        ","
-      ),
+      [
+        "number",
+        query.stateField,
+        query.headField,
+        query.baseField,
+        ...(query.crossRepositoryField === null
+          ? []
+          : [query.crossRepositoryField]),
+      ].join(","),
     ],
     repo,
   });
@@ -1195,7 +1278,15 @@ function listPullRequests({
     ) {
       throw new UserError(`${command} output has an invalid PR row`);
     }
-    return { pr: row.number, state, branch: head, base };
+    return {
+      pr: row.number,
+      state,
+      branch: head,
+      base,
+      crossRepository:
+        query.crossRepositoryField !== null &&
+        row[query.crossRepositoryField] === true,
+    };
   });
 }
 
@@ -1209,10 +1300,11 @@ function branchPullRequest({
   repo: string;
 }): ForgePullRequest {
   const rows = listPullRequests({ filter: "--head", branch, forge, repo });
-  // A branch may have closed or merged historical PRs after stack surgery.
-  // Prefer its sole active PR, but retain historical anchors when none is open.
-  const active = rows.filter((row) => row.state === "OPEN");
-  const candidates = active.length > 0 ? active : rows;
+  // gh matches only the branch name. A fork cannot supersede a local stack anchor.
+  const local = rows.filter((row) => !row.crossRepository);
+  const pool = local.length > 0 ? local : rows;
+  const active = pool.filter((row) => row.state === "OPEN");
+  const candidates = active.length > 0 ? active : pool;
   const row = candidates[0];
   if (row === undefined) {
     throw new UserError(
@@ -1229,15 +1321,19 @@ function branchPullRequest({
 
 function openChildren({
   branch,
+  trunk,
   forge,
   repo,
 }: {
   branch: string;
+  trunk: string;
   forge: Forge;
   repo: string;
 }): readonly ForgePullRequest[] {
+  // A PR headed at the trunk merges it back into the stack. It is not a
+  // stack member, and following it would loop back through the trunk.
   return listPullRequests({ filter: "--base", branch, forge, repo }).filter(
-    (row) => row.state === "OPEN"
+    (row) => row.state === "OPEN" && row.branch !== trunk
   );
 }
 
@@ -1322,7 +1418,7 @@ function resolveFrontier(repo: string, forge: Forge): readonly FrontierPr[] {
   }
   let tip = current;
   for (;;) {
-    const children = openChildren({ branch: tip, forge, repo });
+    const children = openChildren({ branch: tip, trunk, forge, repo });
     const child = children[0];
     if (child === undefined) {
       break;

@@ -1,6 +1,7 @@
 import { baseRefTargetOid, text } from "./landing.ts";
 import { spawn } from "node:child_process";
 import { DeadlineExceeded, type WatchDeadline } from "./deadline.ts";
+import { graphqlArgs } from "./graphql.ts";
 import { readReviewActivity, type ReviewActivity } from "./settle.ts";
 import type * as T from "./types.ts";
 import {
@@ -512,25 +513,6 @@ export function parsePullRequest(
       }
     : { ...facts, state: facts.state };
 }
-function graphqlArgs(
-  query: string,
-  context: T.PrContext
-): [string, ...string[]] {
-  return [
-    "gh",
-    "api",
-    "graphql",
-    "-f",
-    `query=${query}`,
-    "-f",
-    `owner=${context.owner}`,
-    "-f",
-    `repo=${context.repo}`,
-    "-F",
-    `pr=${context.number}`,
-  ];
-}
-
 export class GhGitHubReader implements T.GitHubReader {
   private readonly deadline: WatchDeadline;
   constructor(deadline: WatchDeadline) {
@@ -855,7 +837,7 @@ export function orderStack(
     (pr) => !(localHead(pr) && pr.headRefName === trunk)
   );
   const byNumber = new Map(open.map((pr) => [pr.number, pr]));
-  const byHead = new Map<string, T.OpenPullRequest[]>();
+  const byHead = Map.groupBy(open.filter(localHead), (pr) => pr.headRefName);
   const invalid = (detail: string): never => {
     throw new WatcherQueryError({
       kind: "invalid-stack",
@@ -863,18 +845,13 @@ export function orderStack(
       detail,
     });
   };
-  for (const pr of open.filter(localHead)) {
-    byHead.set(pr.headRefName, [...(byHead.get(pr.headRefName) ?? []), pr]);
-  }
   const parentFor = (branch: string): T.OpenPullRequest | undefined => {
     const candidates = byHead.get(branch) ?? [];
     if (candidates.length > 1)
       invalid(`multiple PRs have the same repository branch: ${branch}`);
     return candidates[0];
   };
-  const children = new Map<string, T.OpenPullRequest[]>();
-  for (const pr of open)
-    children.set(pr.baseRefName, [...(children.get(pr.baseRefName) ?? []), pr]);
+  const children = Map.groupBy(open, (pr) => pr.baseRefName);
   for (const values of children.values())
     values.sort((a, b) => a.number - b.number);
   const start = byNumber.get(context.number);

@@ -88,10 +88,7 @@ function safe_path(p,    n, seg, i) {
   if (p == "") return 0
   n = split(p, seg, "/")
   for (i = 1; i <= n; i++) if (seg[i] == "..") return 0
-  if (substr(p, 1, 1) != "/") {
-    if (cwd == "") return 0
-    p = cwd "/" p
-  }
+  if (substr(p, 1, 1) != "/") p = cwd "/" p
   return inside(resolve(p))
 }
 

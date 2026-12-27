@@ -2,9 +2,7 @@
 // resume of a finished one, and the races between the two.
 import { describe, expect, test } from "vitest";
 
-import { alive, listAgents, resultText, sleep, useWorld, waitFor } from "@test/pi/harness.mjs";
-
-const setup = useWorld();
+import { alive, listAgents, resultText, sleep, setup, waitFor } from "@test/pi/harness.mjs";
 
 describe("send_message", () => {
   test("resumes a finished agent in the same session, model, and thinking, in the background", async () => {

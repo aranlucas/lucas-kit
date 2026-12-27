@@ -1,7 +1,7 @@
 // A minimal stand-in for Pi's ExtensionAPI and ExtensionContext that records
 // what the extension registers and sends, plus per-test fixtures over the fake
 // pi. What only the real-pi suite needs is in live-harness.mjs.
-import { afterEach } from "vitest";
+import { onTestFinished } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { install } from "../../plugins/pstack/pi/index.ts";
@@ -44,7 +45,6 @@ import { writeSheet } from "../session-hook-sheets.mjs";
  * @property {(title: string, options: string[], dialog?: DialogOptions) => Promise<string | undefined>} [select]
  * @property {(title: string, placeholder?: string, dialog?: DialogOptions) => Promise<string | undefined>} [input]
  * @property {(message: string, kind?: string) => void} [notify]
- * @property {(title: string, message: string, dialog?: DialogOptions) => Promise<boolean>} [confirm]
  */
 /**
  * @typedef {object} FakeCtxOptions
@@ -290,28 +290,32 @@ export function world({ script = {}, sheet = null } = {}) {
   };
 }
 
-// One per test file: registers the cleanup and returns the setup function.
-/** @returns {(options?: WorldOptions & { settings?: Partial<Settings>, ctx?: FakeCtxOptions }) => { w: World, pi: FakePi, ctx: FakeCtx }} */
-export function useWorld() {
-  /** @type {World | undefined} */
-  let w;
-  /** @type {FakePi} */
-  let pi;
-  afterEach(() => w?.cleanup(pi.entries.map((e) => e.data?.pid)));
-  return ({ script, sheet, settings = {}, ctx = {} } = {}) => {
-    w = world({ script, sheet });
-    pi = fakePi();
-    install(pi.api, { ...w.settings, ...settings });
-    return { w, pi, ctx: fakeCtx({ cwd: w.cwd, ...ctx }) };
-  };
+/** @param {FakePi} pi @param {Settings} settings @param {FakeCtx} ctx */
+export function installSession(pi, settings, ctx) {
+  install(pi.api, settings);
+  onTestFinished(async () => {
+    await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+  });
+}
+
+/** @param {WorldOptions & { settings?: Partial<Settings>, ctx?: FakeCtxOptions }} [options] */
+export function setup({ script, sheet, settings = {}, ctx = {} } = {}) {
+  const w = world({ script, sheet });
+  const pi = fakePi();
+  // Vitest runs these hooks in reverse order. Shut down every session before removing its files.
+  onTestFinished(() => w.cleanup(pi.entries.map((e) => e.data?.pid)));
+  const context = fakeCtx({ cwd: w.cwd, ...ctx });
+  installSession(pi, { ...w.settings, ...settings }, context);
+  return { w, pi, ctx: context };
 }
 
 // A second extension instance over the same world, as after a reload or resume.
 /** @param {World} w @param {unknown[]} entries @param {string} [reason] */
 export async function restore(w, entries, reason = "resume") {
   const pi = fakePi();
-  install(pi.api, w.settings);
-  await pi.emit("session_start", { reason }, fakeCtx({ cwd: w.cwd, entries }));
+  const ctx = fakeCtx({ cwd: w.cwd, entries });
+  installSession(pi, w.settings, ctx);
+  await pi.emit("session_start", { reason }, ctx);
   return pi;
 }
 
@@ -386,11 +390,7 @@ export function alive(pid) {
   }
 }
 
-/** @param {number} ms */
-export const sleep = (ms) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+export { sleep };
 
 /** @param {string} file @returns {unknown[]} */
 const readJsonLines = (file) =>

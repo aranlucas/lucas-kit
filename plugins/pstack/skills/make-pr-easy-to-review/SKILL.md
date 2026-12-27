@@ -17,13 +17,18 @@ Prepare a PR so a reviewer can quickly understand the intent, important files, a
 
 ## History Cleanup
 
-Only rewrite history when the user asks for it or agrees to the plan. Before rewriting:
+Only rewrite history when the user asks for it or agrees to the plan. Name the PR's head by commit, not by branch name: a fork PR's `headRefName` may match a branch on `origin` that holds different commits. Before rewriting:
 
 ```bash
-gh pr view <PR> --json title,headRefName,baseRefName,state,commits
-git fetch origin <headRefName> <baseRefName>
-ORIGINAL_TREE=$(git rev-parse origin/<headRefName>^{tree})
+gh pr view <PR> --json title,headRefName,headRefOid,headRepositoryOwner,isCrossRepository,maintainerCanModify,baseRefName,state,commits
+HEAD_OID=<headRefOid from the output>
+git fetch origin "pull/<PR>/head"
+test "$(git rev-parse FETCH_HEAD)" = "$HEAD_OID" || echo "PR head moved; re-read the PR"
+git fetch origin <baseRefName>
+ORIGINAL_TREE=$(git rev-parse "$HEAD_OID^{tree}")
 ```
+
+`pull/<PR>/head` is GitHub's ref for the PR head, so the fetch works for fork PRs. Compare diffs and trees against `$HEAD_OID` and the fetched base, never against `origin/<headRefName>`. When `isCrossRepository` is true, rewrite only if the user confirms and `maintainerCanModify` is true, and push to the head repository's branch, never to `origin`'s branch of the same name.
 
 Good commit groupings usually follow dependency order:
 
@@ -38,7 +43,7 @@ After rewriting, verify content identity:
 ```bash
 echo "Original tree: $ORIGINAL_TREE"
 echo "Current tree:  $(git rev-parse HEAD^{tree})"
-git diff origin/<headRefName> --stat
+git diff "$HEAD_OID" --stat
 ```
 
 Do not push if the tree changed unintentionally.

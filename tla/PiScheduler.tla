@@ -4,12 +4,9 @@
    a run the user cut off from re-arming the loop.
 
    Source followed:
-     plugins/pstack/pi/schedule.ts:23-93    class Scheduler
-     plugins/pstack/pi/schedule.ts:131-226  registerSchedule: the
-                                            schedule_wakeup tool, the
-                                            agent_start and agent_settled
-                                            handlers, /loop
-     plugins/pstack/pi/index.ts:29-34       session_shutdown calls stopAll()
+     plugins/pstack/pi/schedule.ts: class Scheduler, and registerSchedule (the
+       schedule_wakeup tool, the agent_start and agent_settled handlers, /loop)
+     plugins/pstack/pi/index.ts: the session_shutdown handler calls stopAll()
 
    One Node.js event loop runs every task to completion, so each action below
    is one task: a timer callback, a tool call, a command handler, an event
@@ -17,7 +14,7 @@
    thread model would keep in a pc is in `run` (the session's run) and in the
    timer tables.
 
-   A wakeup that finds the session busy re-arms itself (schedule.ts:49-52).
+   A wakeup that finds the session busy re-arms itself (schedule.ts:64-67).
    It waits in `wtimer` as "armed" or "due" and only its own timer wakes it.
    The user can always type another command, so a wakeup that is dropped while
    it waits never shows as a TLC deadlock. It shows as a violation of the
@@ -33,8 +30,8 @@
    A4  Every active run ends, and Pi then clears the run and calls the
        agent_settled handler with no timer or input task between the two
        (agent-session.js:671-677, 1369-1377).
-   A5  Not one-shot mode: oneShot.exits(ctx) is false, so schedule.ts:155-157
-       and 199-202 are not modelled.
+   A5  Not one-shot mode: oneShot.exits(ctx) is false, so schedule.ts:203-207
+       and 254-261 are not modelled.
    A6  A wakeup or loop prompt is plain text or "/loop <prompt>". A prompt
        that is itself "/loop stop" or "/loop 5m ..." is not modelled.
    A7  No scheduler call follows session_shutdown.
@@ -69,8 +66,8 @@ W == 1..MaxWakeups   \* one id per scheduleWakeup call, which is one deliver clo
 L == 1..MaxLoops     \* one id per startLoop call
 
 VARIABLES
-  slot, loop, selfPaced, sealed,   \* Scheduler fields, schedule.ts:24-36
-  running,                         \* Scheduler.running: a run is in flight, schedule.ts:36
+  slot, loop, selfPaced, sealed,   \* Scheduler fields, schedule.ts:32-44
+  running,                         \* Scheduler.running: a run is in flight, schedule.ts:47
   wtimer, ltimer,                  \* Node's timers: "off", "armed", or "due" (delay passed, callback not yet run)
   run, compacting, down,           \* the Pi session
   startedBy,                       \* the wakeup whose prompt started the current run, else None
@@ -102,16 +99,16 @@ StartPending == slot # None /\ wby[slot] # "tool"      \* a /loop start waits in
 LiveW == {w \in W : wtimer[w] # "off"}
 LiveL == {l \in L : ltimer[l] # "off"}
 
-\* clearTimeout(this.wakeup), schedule.ts:62, and clearInterval(this.loop), :75.
+\* clearTimeout(this.wakeup), schedule.ts:98, and clearInterval(this.loop), :111.
 Cleared == [w \in W |-> IF w = slot THEN "off" ELSE wtimer[w]]
 StoppedLoop == [l \in L |-> IF l = loop THEN "off" ELSE ltimer[l]]
 
-\* cancelWakeup, schedule.ts:60-65.
+\* cancelWakeup, schedule.ts:96-101.
 Cancel == /\ wtimer' = Cleared /\ slot' = None
           /\ cancelled' = cancelled \cup Pending
           /\ UNCHANGED <<nextW, wby, wkind>>
 
-\* scheduleWakeup, schedule.ts:44-58: cancel, arm a new timer, keep its handle.
+\* scheduleWakeup, schedule.ts:59-73: cancel, arm a new timer, keep its handle.
 Arm(by, kind) ==
   /\ nextW <= MaxWakeups
   /\ wtimer' = [Cleared EXCEPT ![nextW] = "armed"]
@@ -119,28 +116,28 @@ Arm(by, kind) ==
   /\ wby' = [wby EXCEPT ![nextW] = by] /\ wkind' = [wkind EXCEPT ![nextW] = kind]
   /\ cancelled' = cancelled \cup Pending
 
-\* stopLoop, schedule.ts:73-78, and startLoop after it, :67-71.
+\* stopLoop, schedule.ts:109-114, and startLoop after it, :103-107.
 StopLoop == ltimer' = StoppedLoop /\ loop' = None /\ UNCHANGED nextL
 StartLoop == /\ nextL <= MaxLoops
              /\ ltimer' = [StoppedLoop EXCEPT ![nextL] = "armed"]
              /\ loop' = nextL /\ nextL' = nextL + 1
 
-\* fire, schedule.ts:40-42, on an idle session. With no gap the run is active
-\* at once and Pi emits agent_start (A9), schedule.ts:169-171.
+\* fire, schedule.ts:55-57, on an idle session. With no gap the run is active
+\* at once and Pi emits agent_start (A9), schedule.ts:226-228.
 Fire(by) == run' = Started /\ running' = (Started = "active") /\ startedBy' = by
 
 \* The user types /loop stop, /loop <interval> <prompt> ("fixed") or
-\* /loop <prompt> ("dynamic"): schedule.ts:181-224. The first prompt waits
+\* /loop <prompt> ("dynamic"): schedule.ts:234-290. The first prompt waits
 \* whenever the session is not idle; the seal needs a run in flight.
 Cmd(c) ==
-  LET midRun == ~Idle IN                                               \* :183
+  LET midRun == ~Idle IN                                               \* :241
   /\ ~down
   /\ compacting => CompactCmd
-  /\ sealed' = (sealed \/ running)                                     \* :90, :209
-  /\ selfPaced' = (c = "dynamic")                                      \* :89, :81
-  /\ IF c = "fixed" THEN StartLoop ELSE StopLoop                       \* :91, :214
-  /\ IF c # "stop" /\ midRun THEN Arm(IF running THEN "cmd" ELSE "compact", "plain") ELSE Cancel  \* :87, :190-191
-  /\ IF c # "stop" /\ ~midRun THEN Fire(None) ELSE UNCHANGED <<run, running, startedBy>>  \* :195-197
+  /\ sealed' = (sealed \/ running)                                     \* :127, :285
+  /\ selfPaced' = (c = "dynamic")                                      \* :126, :117
+  /\ IF c = "fixed" THEN StartLoop ELSE StopLoop                       \* :128, :279
+  /\ IF c # "stop" /\ midRun THEN Arm(IF running THEN "cmd" ELSE "compact", "plain") ELSE Cancel  \* :124, :250-251
+  /\ IF c # "stop" /\ ~midRun THEN Fire(None) ELSE UNCHANGED <<run, running, startedBy>>  \* :254-257
   \* A start that lands in the StartGap window sends its first prompt into the
   \* run in transit. That run's re-arm may then be the new loop's own, so only
   \* a stop marks the run in transit as cut.
@@ -148,7 +145,7 @@ Cmd(c) ==
   /\ quiet' = (c = "stop" /\ run = "none")
   /\ UNCHANGED <<compacting, down, fired, refusedFresh, startStolen>>
 
-\* The active run calls schedule_wakeup with a delay and a prompt: schedule.ts:145-165.
+\* The active run calls schedule_wakeup with a delay and a prompt: schedule.ts:185-221.
 ToolSchedule(kind) ==
   LET refused == sealed IN                                             \* :148
   /\ run = "active" /\ ~down
@@ -160,7 +157,7 @@ ToolSchedule(kind) ==
             /\ UNCHANGED refusedFresh
   /\ UNCHANGED <<loopVars, selfPaced, sealed, running, session, fired, cut, quiet>>
 
-\* The active run calls schedule_wakeup with stop: true: schedule.ts:139-144.
+\* The active run calls schedule_wakeup with stop: true: schedule.ts:179-184.
 ToolStop ==
   LET guarded == sealed IN                                             \* :141
   /\ run = "active" /\ ~down
@@ -178,15 +175,15 @@ Expire(w) ==
   /\ wtimer' = [wtimer EXCEPT ![w] = "due"]
   /\ UNCHANGED <<slot, nextW, wby, wkind, cancelled, loopVars, selfPaced, sealed, running, session, history>>
 
-\* deliver on a busy session, schedule.ts:49-52: re-arm and keep the new handle.
+\* deliver on a busy session, schedule.ts:64-67: re-arm and keep the new handle.
 Retry(w) ==
   /\ ~down /\ wtimer[w] = "due" /\ ~Idle
   /\ wtimer' = [wtimer EXCEPT ![w] = "armed"]
   /\ slot' = w
   /\ UNCHANGED <<nextW, wby, wkind, cancelled, loopVars, selfPaced, sealed, running, session, history>>
 
-\* deliver on an idle session, schedule.ts:53-54. A "/loop <prompt>" prompt is
-\* the self-paced re-arm: Pi runs the /loop handler in place, :219-222.
+\* deliver on an idle session, schedule.ts:68-69. A "/loop <prompt>" prompt is
+\* the self-paced re-arm: Pi runs the /loop handler in place, :284-287.
 DeliverFire(w) ==
   /\ ~down /\ wtimer[w] = "due" /\ Idle
   /\ wtimer' = [wtimer EXCEPT ![w] = "off"]
@@ -198,7 +195,7 @@ DeliverFire(w) ==
   /\ quiet' = FALSE
   /\ UNCHANGED <<nextW, wby, wkind, cancelled, sealed, compacting, down, cut, refusedFresh, startStolen>>
 
-\* Node: the interval's delay passes; then its callback, schedule.ts:69, which
+\* Node: the interval's delay passes; then its callback, schedule.ts:105, which
 \* fires on an idle session and drops the tick on a busy one.
 LExpire(l) ==
   /\ ~down /\ ltimer[l] = "armed"
@@ -227,14 +224,14 @@ UserPrompt ==
   /\ UNCHANGED <<slotVars, loopVars, selfPaced, sealed, compacting, down, fired, cut, refusedFresh, startStolen>>
 
 \* With StartGap: the prompt in transit becomes the active run and Pi emits
-\* agent_start: schedule.ts:169-171.
+\* agent_start: schedule.ts:226-228.
 RunStart ==
   /\ ~down /\ run = "transit"
   /\ run' = "active"
   /\ running' = TRUE
   /\ UNCHANGED <<slotVars, loopVars, selfPaced, sealed, compacting, down, startedBy, history>>
 
-\* The run settles and Pi emits agent_settled: schedule.ts:172-175.
+\* The run settles and Pi emits agent_settled: schedule.ts:229-232.
 RunSettle ==
   /\ ~down /\ run = "active"
   /\ run' = "none" /\ startedBy' = None

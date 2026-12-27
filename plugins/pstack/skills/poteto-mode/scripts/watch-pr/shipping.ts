@@ -1,3 +1,4 @@
+import { graphqlArgs } from "./graphql.ts";
 import {
   baseRefTargetOid,
   flag,
@@ -145,19 +146,7 @@ export class GhShippingService implements ShippingService {
 
   async inspect(context: PrContext): Promise<LandingRecord> {
     const response = data(
-      await this.execute([
-        "gh",
-        "api",
-        "graphql",
-        "-f",
-        `query=${INSPECT_QUERY}`,
-        "-f",
-        `owner=${context.owner}`,
-        "-f",
-        `repo=${context.repo}`,
-        "-F",
-        `pr=${context.number}`,
-      ])
+      await this.execute(graphqlArgs(INSPECT_QUERY, context))
     );
     const fields = object(
       object(response.repository, "repository").pullRequest,

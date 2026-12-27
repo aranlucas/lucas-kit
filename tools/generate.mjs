@@ -58,6 +58,7 @@ import {
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { parse as parseYaml } from "yaml";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -126,22 +127,17 @@ export function stampVersion(text, version, file) {
   return text.replace(/("version"\s*:\s*)"[^"]*"/, `$1"${version}"`);
 }
 
-// The lines outside fenced code blocks. A fence opens at three or more
-// backticks or tildes indented at most three spaces, and closes at the next
-// line that holds nothing but at least as many of the same character.
-/** @param {readonly string[]} lines */
-function outsideFences(lines) {
-  /** @type {string | null} */
-  let fence = null;
-  return lines.filter((line) => {
-    const [, mark, after] = line.match(/^ {0,3}(`{3,}|~{3,})(.*)/) ?? [];
-    if (fence) {
-      if (mark?.startsWith(fence) && !after.trim()) fence = null;
-      return false;
-    }
-    if (mark) fence = mark;
-    return !mark;
-  });
+// The lines outside code blocks, so a heading shown inside a fence heads no
+// entry.
+/** @param {string} text */
+function outsideCode(text) {
+  /** @type {Set<number>} */
+  const code = new Set();
+  for (const { type, position } of fromMarkdown(text).children) {
+    if (type !== "code" || !position) continue;
+    for (let line = position.start.line; line <= position.end.line; line++) code.add(line);
+  }
+  return text.split("\n").filter((_, index) => !code.has(index + 1));
 }
 
 // Plugin auto-update installs by version number (CONTRIBUTING, Releasing), so
@@ -151,7 +147,7 @@ function outsideFences(lines) {
  * @param {string} version
  */
 export function assertChangesHeading(changelog, version) {
-  const lines = outsideFences(changelog.split("\n")).map(normalizeReleaseHeading);
+  const lines = outsideCode(changelog).map(normalizeReleaseHeading);
   const current = lines.find((line) => line.startsWith(`## ${version} `));
   if (!current) throw new Error(`CHANGES.md has no "## ${version} - <title>" heading`);
   // An entry is a heading whose first word carries a version, at any level or
@@ -612,7 +608,6 @@ export function regions(models) {
   ];
 }
 
-// As above, preserve the truthiness test and the original runtime objects.
 const PREAMBLE_RUNTIMES = /** @type {((typeof RUNTIMES)[number] & { preamble: string })[]} */ (
   RUNTIMES.filter((runtime) => runtime.preamble)
 );
@@ -1432,7 +1427,6 @@ export function problems(root, models) {
   const read = (rel) => readFileSync(join(root, rel), "utf8");
   /** @param {string} rel */
   const pathExists = (rel) => existsSync(join(root, rel));
-  // Keep the original truthy filter; only its retained entries have a path.
   const manifested = /** @type {Extract<(typeof RUNTIMES)[number], { manifest: string }>[]} */ (
     RUNTIMES.filter((runtime) => runtime.manifest)
   );
@@ -1452,8 +1446,6 @@ export function problems(root, models) {
         return { runtime, manifest, text };
       }),
     )
-    // attempt returns a package object or undefined, so this retains exactly
-    // the same entries as the original truthiness filter, in the same order.
     .filter((packaged) => packaged !== undefined);
   models ??= attempt(() => loadModels(root));
   /** @param {string} rel */

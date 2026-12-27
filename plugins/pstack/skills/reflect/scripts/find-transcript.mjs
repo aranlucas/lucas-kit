@@ -18,7 +18,6 @@
 import { createReadStream, readdirSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 // readline also breaks on U+2028 and U+2029, which JSON leaves unescaped.
 async function* jsonlLines(stream) {
@@ -210,16 +209,6 @@ async function main(argv) {
   return 0;
 }
 
-// node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
-function invokedDirectly() {
-  if (!process.argv[1]) return false;
-  try {
-    return fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) {
+if (import.meta.main) {
   process.exitCode = await main(process.argv.slice(2));
 }

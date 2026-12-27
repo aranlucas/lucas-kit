@@ -11,8 +11,7 @@
 //
 // prints one line per problem and exits 1 when there is any.
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 const INHERIT = ["inherit-parent", "auto"];
 const HOOK_VALUES = ["on", "off"];
@@ -61,9 +60,7 @@ export const family = (model) => model.split("-")[0];
  * @returns {Set<string>}
  */
 export function panelFamilies(entries) {
-  // The existing truthy filter removes null from the declared input union.
-  // Enumerate inputs before caller-owned model getters can mutate later entries.
-  return new Set(entries.filter(Boolean).map((entry) => family((/** @type {ParsedTarget} */ (entry)).model)));
+  return new Set(entries.flatMap((entry) => (entry ? [family(entry.model)] : [])));
 }
 
 /**
@@ -176,8 +173,7 @@ function checkTarget({ providerInstanceId, model, options }, catalog) {
   return problems;
 }
 
-const invoked = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : null;
-if (invoked === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [sheetPath, catalogPath] = process.argv.slice(2);
   if (!sheetPath || !catalogPath) {
     console.error("usage: t3-sheet.mjs <sheet.md> <catalog.json>");

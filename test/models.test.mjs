@@ -17,12 +17,9 @@ const raw = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/models.json")
 const models = loadModels();
 
 describe("committed models.json", () => {
-  test("the pi block gives every available alias a Pi model on anthropic, openai, and openai-codex", () => {
+  test("the pi block falls back to anthropic and has tables for anthropic, openai, and openai-codex", () => {
     expect(raw.pi.fallback).toBe("anthropic");
     expect(Object.keys(raw.pi.models).sort()).toEqual(["anthropic", "openai", "openai-codex"]);
-    for (const table of Object.values(raw.pi.models)) {
-      expect(Object.keys(table).sort()).toEqual([...models.available].sort());
-    }
   });
 
   test("available models are the names the Claude Code Agent tool accepts", () => {

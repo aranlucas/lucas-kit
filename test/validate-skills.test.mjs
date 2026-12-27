@@ -193,6 +193,30 @@ describe("local Markdown destinations", () => {
     });
   });
 
+  test("a nested skill reports a missing and an escaping local link and ignores an external one", () => {
+    withTree((_, root) => {
+      writeTree(root, [
+        [
+          "example/SKILL.md",
+          [
+            "[missing](missing.md)",
+            "[external](https://example.com/reference)",
+            "[escape](../../outside.md)",
+          ].join("\n"),
+        ],
+      ]);
+      expect(() => validateSkillsTree(root)).toThrow(
+        new Error(
+          [
+            "invalid local markdown links:",
+            "example/SKILL.md -> missing.md (missing)",
+            "example/SKILL.md -> ../../outside.md (escapes skills tree)",
+          ].join("\n"),
+        ),
+      );
+    });
+  });
+
   test("escaping and file-scheme destinations fail before missing-path checks", () => {
     withTree((parent, root) => {
       const absolute = join(parent, "missing.md");

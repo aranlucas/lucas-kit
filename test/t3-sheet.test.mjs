@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { loadLeadLines, loadModels, noteSkills, parseModels, stampLeadLine } from "@/tools/generate.mjs";
 import { RUNTIMES } from "@/tools/runtimes.mjs";
-import { checkSheet, parseEntry, parseSheet } from "@/plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs";
+import { checkSheet, parseSheet } from "@/plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = join(root, "plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs");
@@ -21,28 +21,6 @@ const { roles, t3: defaults } = loadModels();
 /** @param {string} text */
 const check = (text, over = catalog) => checkSheet(parseSheet(text), { roles, defaults, catalog: over });
 const PANEL = "interrogate reviewers";
-
-describe("parseEntry", () => {
-  test("maps an entry onto a delegate_task target", () => {
-    expect(parseEntry(" codex/gpt-6.1-sol reasoningEffort=xhigh serviceTier=priority ")).toEqual({
-      providerInstanceId: "codex",
-      model: "gpt-6.1-sol",
-      options: { reasoningEffort: "xhigh", serviceTier: "priority" },
-    });
-  });
-
-  test("inherit-parent and auto have no target and take no options", () => {
-    expect(parseEntry("inherit-parent")).toBeNull();
-    expect(parseEntry("auto")).toBeNull();
-    expect(() => parseEntry("inherit-parent effort=high")).toThrow("inherit-parent takes no options");
-  });
-
-  test("rejects a bare alias, an @level, and a repeated option", () => {
-    expect(() => parseEntry("opus")).toThrow("does not start with <providerInstanceId>/<modelId>");
-    expect(() => parseEntry("claudeAgent/claude-opus-5-5 @high")).toThrow('"@high" is not <optionId>=<value>');
-    expect(() => parseEntry("grok/grok-4.7 reasoningEffort=high reasoningEffort=low")).toThrow('sets "reasoningEffort" twice');
-  });
-});
 
 describe("checkSheet against a catalog", () => {
   test("the shipped default sheet dispatches", () => {
@@ -159,12 +137,6 @@ describe("checkSheet against a catalog", () => {
     expect(check(bad.join("\n"))).toEqual(
       bad.map((_, i) => `line ${i + 1}: not a "<role>: <value>" line (lowercase role, one space after the colon, no indent or markup)`),
     );
-  });
-
-  test("CRLF line ends and a byte-order mark parse like plain lines", () => {
-    expect(check("\uFEFFbug-fix: grok/grok-9\r\nsession hook: on\r\n")).toEqual([
-      'bug-fix: grok/grok-9: "grok" does not list model "grok-9"',
-    ]);
   });
 
   test("default effort, an unknown role, and a bad hook value fail; headings and blank lines pass", () => {

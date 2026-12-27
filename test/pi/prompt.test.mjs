@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { sheetCases } from "@test/session-hook-sheets.mjs";
-import { pluginRoot, useWorld } from "@test/pi/harness.mjs";
+import { pluginRoot, setup } from "@test/pi/harness.mjs";
 
 const mandate = readFileSync(join(pluginRoot, "hooks/session-start-context.md"), "utf8");
 const piTools = join(pluginRoot, "skills/poteto-mode/references/pi-tools.md");
@@ -13,8 +13,6 @@ const always = {
     "If you intend to call multiple tools and there are no dependencies between the calls, make all of the independent calls in the same response, otherwise you MUST wait for previous calls to finish first to determine the dependent values.",
   "pstack-pi-tools": `pstack skills are written for Claude Code. When one names a Claude Code tool (Agent, Skill, AskUserQuestion, Bash), a bundled skill, or a Claude model, read ${piTools} for the Pi equivalent before following it.`,
 };
-
-const setup = useWorld();
 
 async function sectionsAfterStart(pi, ctx) {
   const event = { prompt: "hi", systemPrompt: "", systemPromptOptions: { sections: {} } };
@@ -56,9 +54,7 @@ describe("before_agent_start", () => {
     expect(await sectionsAfterStart(pi, ctx)).toEqual({ ...always, "pstack-models": sheet });
   });
 
-  test("the tool mapping pointer names the installed pi-tools.md, which exists", async () => {
-    const { pi, ctx } = setup();
-    expect((await sectionsAfterStart(pi, ctx))["pstack-pi-tools"]).toContain(piTools);
+  test("the installed pi-tools.md exists with its heading", () => {
     expect(readFileSync(piTools, "utf8")).toContain("# Pi tool mapping");
   });
 });

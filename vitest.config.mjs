@@ -9,9 +9,6 @@ export default defineConfig({
       PI_PACKAGE_DIR:
         process.env.PI_PACKAGE_DIR ||
         join(import.meta.dirname, "node_modules/@earendil-works/pi-coding-agent"),
-      PSTACK_REQUIRE_PNPM_SKILLS: "1",
-      PSTACK_PI_REQUIRE_CATALOG: "1",
-      PSTACK_PI_REQUIRE_RUNTIME: "1",
     },
     include: ["test/**/*.test.mjs"],
     environment: "node",

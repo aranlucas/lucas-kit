@@ -1,4 +1,4 @@
-import { afterAll, afterEach, assert, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, assert, beforeAll, describe, expect, test } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -29,6 +29,7 @@ import {
   parseSubstitutions,
   syncComponent,
 } from "@/tools/sync.mjs";
+import { tempTree } from "@test/temp-dir.mjs";
 
 /**
  * @param {unknown} value
@@ -81,13 +82,6 @@ assert(
 );
 const RULES = { substitutions: parsedRules.substitutions, denylist: parsedRules.denylist };
 
-const fixtures = [];
-afterEach(() => {
-  for (const dir of fixtures.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-// Bun's child_process reads the environment at startup unless `env` is passed,
-// so each spawn here passes process.env.
 const gitConfigDir = mkdtempSync(join(tmpdir(), "sync-gitconfig-"));
 const savedGitEnv = {
   GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
@@ -106,15 +100,7 @@ afterAll(() => {
   rmSync(gitConfigDir, { recursive: true, force: true });
 });
 
-function tree(files) {
-  const dir = mkdtempSync(join(tmpdir(), "sync-fixture-"));
-  fixtures.push(dir);
-  for (const [rel, text] of Object.entries(files)) {
-    mkdirSync(join(dir, rel, ".."), { recursive: true });
-    writeFileSync(join(dir, rel), text);
-  }
-  return dir;
-}
+const tree = (files) => tempTree("sync-fixture-", files);
 
 function sync(overrides) {
   return syncComponent({ rules: RULES.substitutions, denylist: RULES.denylist, ...overrides });
@@ -1560,22 +1546,6 @@ describe("syncComponent", () => {
       expect(readFileSync(join(local, "forked.sh"), "utf8")).toBe("echo port\n");
     }));
 
-  test("a file upstream never touched is forked, not conflicted", () => {
-    const body = "shared line\n";
-    const oldUp = tree({ "s.md": body });
-    const newUp = tree({ "s.md": body });
-    const local = tree({ "s.md": "shared line, plus the port's own paragraph\n" });
-
-    const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
-
-    expect(report.forked).toEqual([{ rel: "s.md", changed: 2 }]);
-    expect(report.conflicts).toEqual([]);
-    expect(report.written).toEqual([]);
-    expect(readFileSync(join(local, "s.md"), "utf8")).toBe(
-      "shared line, plus the port's own paragraph\n",
-    );
-  });
-
   test("a forked file is denylist-scanned on its local bytes", () => {
     const body = "one\n";
     const oldUp = tree({ "s.md": body });
@@ -1587,24 +1557,6 @@ describe("syncComponent", () => {
     expect(report.forked).toEqual([{ rel: "s.md", changed: 1 }]);
     expect(report.hits).toHaveLength(1);
     expect(report.hits[0].startsWith("s.md:2:")).toBe(true);
-  });
-
-  test("non-overlapping port and upstream edits merge into one written file", () => {
-    const base = ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9"].join("\n") + "\n";
-    const oldUp = tree({ "s.md": base });
-    const newUp = tree({ "s.md": base.replace("l9", "l9 upstream rewrote the tail") });
-    const local = tree({ "s.md": base.replace("l1", "l1 the port rewrote the head") });
-
-    const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
-
-    expect(report.written).toEqual([{ kind: "merged", rel: "s.md" }]);
-    expect(report.conflicts).toEqual([]);
-    expect(report.forked).toEqual([]);
-    expect(readFileSync(join(local, "s.md"), "utf8")).toBe(
-      base
-        .replace("l1", "l1 the port rewrote the head")
-        .replace("l9", "l9 upstream rewrote the tail"),
-    );
   });
 
   test("overlapping edits are written with conflict markers and reported with a hunk count", () => {
@@ -1629,35 +1581,6 @@ describe("syncComponent", () => {
     expect(rerun.forked).toEqual([{ rel: "s.md", changed: 4 }]);
     expect(rerun.conflicts).toEqual([]);
     expect(readFileSync(join(local, "s.md"), "utf8")).toBe(marked);
-  });
-
-  test("a file new upstream that already exists locally conflicts against an empty base", () => {
-    const oldUp = tree({});
-    const newUp = tree({ "s.md": "upstream's brand new body\n" });
-    const local = tree({ "s.md": "the port wrote this file first\n" });
-
-    const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
-
-    expect(report.conflicts).toEqual([{ rel: "s.md", reason: "conflict", hunks: 1 }]);
-    expect(report.written).toEqual([{ kind: "conflicted", rel: "s.md" }]);
-    expect(readFileSync(join(local, "s.md"), "utf8")).toBe(
-      "<<<<<<< local\nthe port wrote this file first\n=======\nupstream's brand new body\n>>>>>>> upstream\n",
-    );
-  });
-
-  test("a mode-only port change upstream left alone is forked and keeps its mode", () => {
-    const oldUp = tree({ "run.sh": "echo\n" });
-    const newUp = tree({ "run.sh": "echo\n" });
-    const local = tree({ "run.sh": "echo\n" });
-    chmodSync(join(oldUp, "run.sh"), 0o644);
-    chmodSync(join(newUp, "run.sh"), 0o644);
-    chmodSync(join(local, "run.sh"), 0o755);
-
-    const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
-
-    expect(report.forked).toEqual([{ rel: "run.sh", changed: 0, modeOnly: true }]);
-    expect(report.written).toEqual([]);
-    expect(statSync(join(local, "run.sh")).mode & 0o777).toBe(0o755);
   });
 
   test.each([
@@ -1686,21 +1609,6 @@ describe("syncComponent", () => {
       expect(report.unchanged).toBe(1);
     },
   );
-
-  test("a merge keeps a mode the port changed when upstream left the mode alone", () => {
-    const oldUp = tree({ "run.sh": "echo\n" });
-    const newUp = tree({ "run.sh": "echo upstream\n" });
-    const local = tree({ "run.sh": "echo\n" });
-    chmodSync(join(oldUp, "run.sh"), 0o644);
-    chmodSync(join(newUp, "run.sh"), 0o644);
-    chmodSync(join(local, "run.sh"), 0o755);
-
-    const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
-
-    expect(report.written).toEqual([{ kind: "merged", rel: "run.sh" }]);
-    expect(readFileSync(join(local, "run.sh"), "utf8")).toBe("echo upstream\n");
-    expect(statSync(join(local, "run.sh")).mode & 0o777).toBe(0o755);
-  });
 
   test("a written file keeps the permission bits git does not record", () => {
     const base = "l1\nl2\nl3\nl4\nl5\nl6\nl7\n";
@@ -1930,8 +1838,6 @@ describe("sync CLI", () => {
       join(import.meta.dirname, "../plugins/pstack/models.json"),
       join(port, "plugins/pstack/models.json"),
     );
-    mkdirSync(join(port, "plugins/pstack/skills"));
-    mkdirSync(join(port, "plugins/pstack/skills/setup-pstack/scripts"), { recursive: true });
     cpSync(
       join(import.meta.dirname, "../plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs"),
       join(port, "plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs"),

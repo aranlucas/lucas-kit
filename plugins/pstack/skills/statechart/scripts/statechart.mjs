@@ -374,7 +374,12 @@ async function draw({ now, other, uncited, map, work, out, title, comparing, cov
       `${rel(huge.spec)}: TLC's state graph ${huge.stopped ? `passed ${limit} bytes, the most that the command can read, so the command stopped TLC and draws no chart` : `has ${huge.dotBytes.toLocaleString("en-US")} bytes, more than the ${limit} that the command can read, so it draws no chart`}. The rule results above stand. Smaller constants make a smaller graph.`,
     );
   const shown = published(work, out);
-  const mapping = await import(pathToFileURL(path.resolve(map)).href);
+  let mapping;
+  try {
+    mapping = await import(pathToFileURL(path.resolve(map)).href);
+  } catch (e) {
+    throw new CannotFinish(`${rel(map)}: cannot load the mapping: ${e.message}`);
+  }
   const from = ["--dot", now.dot, "--broken", now.dumpOut, "--map", map, "--spec", now.copy];
   for (const m of [now, other]) if (m?.next) from.push("--next", m.next);
   from.push(...now.traces.flatMap((t) => ["--traces", t.file]));

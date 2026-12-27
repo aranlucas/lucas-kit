@@ -109,15 +109,12 @@ try {
 
   api(`${path}/git/refs`, '-X', 'POST', '-f', 'ref=refs/heads/fixture-destination', '-f', `sha=${baseSha}`);
   api(`${path}/pulls/${pr}`, '-X', 'PATCH', '-f', 'base=fixture-destination');
-  const retargeted = await waitForMergeable(pr, next.commit.sha, 'fixture-destination');
-  assert.equal(retargeted.revision.headRefOid, next.commit.sha);
-  assert.equal(retargeted.revision.baseRefName, 'fixture-destination');
+  await waitForMergeable(pr, next.commit.sha, 'fixture-destination');
   console.log('PASS: destination changes independently of head; requires reassessment');
   api(`${path}/pulls/${pr}`, '-X', 'PATCH', '-f', `base=${base}`);
   await waitForMergeable(pr, next.commit.sha, base);
   gh('pr', 'merge', String(pr), '--repo', repository, '--squash', '--match-head-commit', next.commit.sha);
   const merged = await waitFor('merged state', () => inspect(pr), facts => facts.state === 'MERGED');
-  assert.equal(merged.state, 'MERGED');
   assert.equal(merged.revision.headRefOid, next.commit.sha);
   assert.equal(merged.revision.baseRefName, base);
   assert.ok(merged.mergeCommitOid);

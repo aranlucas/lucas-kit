@@ -131,7 +131,7 @@ Each live lane runs in its own worktree at the PR head. Drive through the skill 
 - [ ] Root's clean verdict at the exact head SHA.
 - [ ] Bugbot triage done.
 - [ ] Base and verdict are current under the execution playbook and the patch-id rule in `playbooks/shipping.md`.
-- [ ] <The owner squash-merges its own PR, or the root appends it to the base-branch stack and the operator lands it bottom-up.>
+- [ ] <The merge rule from the execution playbook, naming the operator or coordinator who clicks or lands it, with the patch-id rule from `playbooks/shipping.md`.>
 
 ## Close the program
 

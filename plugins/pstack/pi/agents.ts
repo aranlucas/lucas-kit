@@ -113,23 +113,20 @@ type AgentState =
 // reply completed, whatever the exit code of the shutdown after it. Stderr
 // diagnoses a failure; a stopped child's stderr is not its output (pi warns
 // there on every first run of a --session-id).
-function outcomeOf(exit: ChildExit, stopped: boolean) {
+function outcomeOf(exit: ChildExit, stopped: boolean): Pick<EndedRecord, "status" | "finalText"> {
   if (stopped)
     return {
       status: "stopped",
       finalText: exit.finalText || "(stopped before it replied)",
-    } satisfies Pick<EndedRecord, "status" | "finalText">;
+    };
   if (exit.settled && exit.finalText && !exit.errorMessage)
-    return { status: "completed", finalText: exit.finalText } satisfies Pick<
-      EndedRecord,
-      "status" | "finalText"
-    >;
+    return { status: "completed", finalText: exit.finalText };
   const diagnostics = exit.errorMessage || exit.stderr.trim();
   const finalText =
     exit.finalText && diagnostics
       ? `${exit.finalText}\n\n${diagnostics}`
       : exit.finalText || diagnostics || "(no output)";
-  return { status: "failed", finalText } satisfies Pick<EndedRecord, "status" | "finalText">;
+  return { status: "failed", finalText };
 }
 
 // The text a record keeps: capped, with the full copy on disk when it was cut.

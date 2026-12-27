@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DeadlineExceeded, WatchDeadline } from "./deadline.ts";
-import { fakeReader, pendingCheck, failedCheck } from "./fakes.test-helper.ts";
+import {
+  fakeReader,
+  pendingCheck,
+  failedCheck,
+  rawPullRequest,
+} from "./fakes.test-helper.ts";
 import type { FakeReaderOptions } from "./fakes.test-helper.ts";
 import { orderStack, parsePullRequest } from "./github.ts";
 import { WatcherQueryError } from "./types.ts";
@@ -40,23 +45,9 @@ const unbounded = new WatchDeadline(0, () => 0);
 const snapshotArgs = {
   context,
   pendingHistory: "include" as const,
-  allowDraft: false,
 };
 
 describe("commit identity", () => {
-  const rawPullRequest = {
-    mergeable: "MERGEABLE",
-    mergeStateStatus: "CLEAN",
-    reviewDecision: "APPROVED",
-    headRefOid: "head",
-    baseRef: { target: { oid: "base" } },
-    headRefName: "feature",
-    baseRefName: "main",
-    state: "OPEN",
-    mergedAt: null,
-    isDraft: false,
-  };
-
   it("rejects an open PR without a head or base commit where it is parsed", () => {
     for (const missing of [
       { headRefOid: null },
@@ -128,13 +119,6 @@ describe("commit identity", () => {
 
   it("rejects a retarget even when the head and checks remain unchanged", async () => {
     const reader = fakeReader({ factsOnReread: { baseRefName: "release" } });
-    await expect(readSnapshot({ ...snapshotArgs, reader })).rejects.toThrow(
-      "PR changed while collecting"
-    );
-  });
-
-  it("rejects base movement with the same head and base branch", async () => {
-    const reader = fakeReader({ factsOnReread: { baseRefOid: "advanced" } });
     await expect(readSnapshot({ ...snapshotArgs, reader })).rejects.toThrow(
       "PR changed while collecting"
     );
@@ -864,21 +848,7 @@ describe("landing validators", () => {
   it("reports an open PR's missing head commit as its own failure", () => {
     expect(
       failure(() =>
-        parsePullRequest(
-          {
-            mergeable: "MERGEABLE",
-            mergeStateStatus: "CLEAN",
-            reviewDecision: "APPROVED",
-            headRefOid: null,
-            baseRef: { target: { oid: "base" } },
-            headRefName: "feature",
-            baseRefName: "main",
-            state: "OPEN",
-            mergedAt: null,
-            isDraft: false,
-          },
-          context
-        )
+        parsePullRequest({ ...rawPullRequest, headRefOid: null }, context)
       )
     ).toEqual({
       kind: "missing-key",

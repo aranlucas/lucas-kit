@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -45,6 +46,7 @@ import {
 } from "../render.mjs";
 import { ruleBook } from "../rule-book.mjs";
 import { copyPath } from "../snapshot.mjs";
+import { withoutComments } from "../spec-text.mjs";
 import { findTlc, JAVA_TOOL, TLC_TOOL } from "../tlc-tools.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -145,6 +147,58 @@ Bare == TRUE
   assert.equal(stateKey({ b: 1, a: { d: 2, c: [3] } }), stateKey({ a: { c: [3], d: 2 }, b: 1 }));
 });
 
+function chartLamp(dir, light, wire) {
+  const dotNode = (id, lightValue, wireValue, init) =>
+    `${id} [label="/\\\\ ${light} = \\"${lightValue}\\"\\n/\\\\ ${wire} = \\"${wireValue}\\""${init ? ",style = filled" : ""}]`;
+  writeFileSync(
+    join(dir, "Lamp.dot"),
+    `strict digraph DiskGraph {
+${dotNode(1, "Off", "Ok", true)}
+${dotNode(2, "Off", "Short")}
+${dotNode(3, "On", "Short")}
+${dotNode(4, "On", "Ok")}
+1 -> 2 [label="Short"];
+2 -> 3 [label="SwitchOn"];
+1 -> 4 [label="SwitchOn"];
+4 -> 3 [label="Short"];
+}`,
+  );
+  writeFileSync(
+    join(dir, "Lamp.out"),
+    `Error: Invariant SafeLight is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\\ ${light} = "Off"
+/\\ ${wire} = "Ok"
+
+State 2: <Short line 3, col 10 to line 3, col 58 of module Lamp>
+/\\ ${light} = "Off"
+/\\ ${wire} = "Short"
+
+State 3: <SwitchOn line 4, col 13 to line 4, col 58 of module Lamp>
+/\\ ${light} = "On"
+/\\ ${wire} = "Short"
+
+${done}`,
+  );
+  writeFileSync(
+    join(dir, "lamp.map.mjs"),
+    `export const state = (v) => v.${light};\nexport const step = (a) => ({ Short: "the wire shorts", SwitchOn: "you switch it on" })[a];\n`,
+  );
+  const r = node(
+    "tlc-to-chart.mjs",
+    [
+      ...["--dot", "Lamp.dot", "--map", "lamp.map.mjs", "--traces", "Lamp.out"],
+      ...["--spec", "Lamp.tla", "--story", "story.md", "--out", "chart.mmd"],
+    ],
+    dir,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const story = readFileSync(join(dir, "story.md"), "utf8");
+  assert.match(story, /^Rule broken: The light never comes on over a shorted wire\.$/m);
+  assert.match(story, /^1\. The wire shorts\. Now: Off\n2\. You switch it on\. Now: On$/m);
+}
+
 test("a rule defined in a module that the spec extends, directly or through another module, keeps its sentence and the step that breaks it", () => {
   const dir = mkdtempSync(join(tmpdir(), "statechart-"));
   writeFileSync(
@@ -182,55 +236,7 @@ Spec == Init /\\ [][Short \\/ SwitchOn]_<<light, wire>>
 ====
 `,
   );
-  const dotNode = (id, light, wire, init) =>
-    `${id} [label="/\\\\ light = \\"${light}\\"\\n/\\\\ wire = \\"${wire}\\""${init ? ",style = filled" : ""}]`;
-  writeFileSync(
-    join(dir, "Lamp.dot"),
-    `strict digraph DiskGraph {
-${dotNode(1, "Off", "Ok", true)}
-${dotNode(2, "Off", "Short")}
-${dotNode(3, "On", "Short")}
-${dotNode(4, "On", "Ok")}
-1 -> 2 [label="Short"];
-2 -> 3 [label="SwitchOn"];
-1 -> 4 [label="SwitchOn"];
-4 -> 3 [label="Short"];
-}`,
-  );
-  writeFileSync(
-    join(dir, "Lamp.out"),
-    `Error: Invariant SafeLight is violated.
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
-/\\ light = "Off"
-/\\ wire = "Ok"
-
-State 2: <Short line 3, col 10 to line 3, col 58 of module LampSteps>
-/\\ light = "Off"
-/\\ wire = "Short"
-
-State 3: <SwitchOn line 4, col 13 to line 4, col 58 of module LampSteps>
-/\\ light = "On"
-/\\ wire = "Short"
-
-${done}`,
-  );
-  writeFileSync(
-    join(dir, "lamp.map.mjs"),
-    'export const state = (v) => v.light;\nexport const step = (a) => ({ Short: "the wire shorts", SwitchOn: "you switch it on" })[a];\n',
-  );
-  const r = node(
-    "tlc-to-chart.mjs",
-    [
-      ...["--dot", "Lamp.dot", "--map", "lamp.map.mjs", "--traces", "Lamp.out"],
-      ...["--spec", "Lamp.tla", "--story", "story.md", "--out", "chart.mmd"],
-    ],
-    dir,
-  );
-  assert.equal(r.status, 0, r.stderr);
-  const story = readFileSync(join(dir, "story.md"), "utf8");
-  assert.match(story, /^Rule broken: The light never comes on over a shorted wire\.$/m);
-  assert.match(story, /^1\. The wire shorts\. Now: Off\n2\. You switch it on\. Now: On$/m);
+  chartLamp(dir, "light", "wire");
 });
 
 const lampRules = `---- MODULE LampRules ----
@@ -262,52 +268,7 @@ INSTANCE LampRules
        wire <- cable
 ${lampSteps}`,
   );
-  const dotNode = (id, lamp, cable, init) =>
-    `${id} [label="/\\\\ cable = \\"${cable}\\"\\n/\\\\ lamp = \\"${lamp}\\""${init ? ",style = filled" : ""}]`;
-  writeFileSync(
-    join(dir, "Lamp.dot"),
-    `strict digraph DiskGraph {
-${dotNode(1, "Off", "Ok", true)}
-${dotNode(2, "Off", "Short")}
-${dotNode(3, "On", "Short")}
-${dotNode(4, "On", "Ok")}
-1 -> 2 [label="Short"];
-2 -> 3 [label="SwitchOn"];
-1 -> 4 [label="SwitchOn"];
-4 -> 3 [label="Short"];
-}`,
-  );
-  writeFileSync(
-    join(dir, "Lamp.out"),
-    `Error: Invariant SafeLight is violated.
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
-/\\ cable = "Ok"
-/\\ lamp = "Off"
-
-State 2: <Short line 7, col 10 to line 7, col 59 of module Lamp>
-/\\ cable = "Short"
-/\\ lamp = "Off"
-
-State 3: <SwitchOn line 8, col 13 to line 8, col 59 of module Lamp>
-/\\ cable = "Short"
-/\\ lamp = "On"
-
-${done}`,
-  );
-  writeFileSync(join(dir, "lamp.map.mjs"), lampMap);
-  const r = node(
-    "tlc-to-chart.mjs",
-    [
-      ...["--dot", "Lamp.dot", "--map", "lamp.map.mjs", "--traces", "Lamp.out"],
-      ...["--spec", "Lamp.tla", "--story", "story.md", "--out", "chart.mmd"],
-    ],
-    dir,
-  );
-  assert.equal(r.status, 0, r.stderr);
-  const story = readFileSync(join(dir, "story.md"), "utf8");
-  assert.match(story, /^Rule broken: The light never comes on over a shorted wire\.$/m);
-  assert.match(story, /^1\. The wire shorts\. Now: Off\n2\. You switch it on\. Now: On$/m);
+  chartLamp(dir, "lamp", "cable");
 });
 
 test("rules reached through nested EXTENDS and INSTANCE keep their sentences and read the spec's variables behind each substitution", () => {
@@ -1034,15 +995,49 @@ test("chart-to-tla writes one action per label and one invariant per never line"
   assert.match(r.stderr, /rules TypeOK NeverSyncedWhileOffline/);
 });
 
-test("chart-to-tla refuses a never line that names no state", () => {
+test("chart-to-tla renames a label that is a TLA+ reserved word, so the module still parses", () => {
   const dir = mkdtempSync(join(tmpdir(), "statechart-"));
   writeFileSync(
-    join(dir, "c.mmd"),
-    "stateDiagram-v2\n  [*] --> A\n  A --> B : go\n  %% never Bad: C -- never C\n",
+    join(dir, "k.mmd"),
+    "stateDiagram-v2\n    [*] --> Off\n    Off --> On: ENABLED\n    On --> Off: Flip\n",
   );
-  const r = node("chart-to-tla.mjs", ["c.mmd", "--module", "C"], dir);
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /names "C", which is not a state/);
+  const r = node("chart-to-tla.mjs", ["k.mmd", "--module", "K"], dir);
+  assert.equal(r.status, 0, r.stderr);
+  const spec = readFileSync(join(dir, "K.tla"), "utf8");
+  assert.doesNotMatch(spec, /^ENABLED ==/m);
+  assert.match(spec, /^ENABLED2 ==/m);
+  assert.match(spec, /^Next == ENABLED2 \\\/ Flip$/m);
+});
+
+test("spec comments nest, so a VARIABLES declaration after an inner comment closes stays inside the outer one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "statechart-"));
+  const spec = join(dir, "N.tla");
+  writeFileSync(
+    spec,
+    "---- MODULE N ----\nVARIABLE x\n(* outer (* inner *) VARIABLES ghost *)\n\\* VARIABLE line (* not a block\nInit == x = 0\n====\n",
+  );
+  const code = withoutComments(spec);
+  assert.deepEqual([...code.matchAll(/\bVARIABLES?\s+(\w+)/g)].map((m) => m[1]), ["x"]);
+  assert.match(code, /Init == x = 0/);
+});
+
+test("TLA2TOOLS and JAVA given as relative paths reach TLC as absolute ones", () => {
+  const dir = mkdtempSync(join(tmpdir(), "statechart-"));
+  writeFileSync(join(dir, "t.jar"), "");
+  writeFileSync(join(dir, "java"), "");
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { findTlc } from ${JSON.stringify(pathToFileURL(join(scripts, "tlc-tools.mjs")).href)};
+console.log(JSON.stringify(findTlc()));`,
+    ],
+    { cwd: dir, encoding: "utf8", env: { ...process.env, TLA2TOOLS: "./t.jar", JAVA: "./java" } },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const real = realpathSync(dir);
+  assert.deepEqual(JSON.parse(r.stdout), { jar: join(real, "t.jar"), java: join(real, "java") });
 });
 
 test("a never line names a state exactly, or every state inside a composite", () => {
@@ -1622,7 +1617,7 @@ Run node statechart.mjs --help for the flags, the output, and the exit codes.
   );
 });
 
-test("statechart.mjs prints its help with -h or --help and points at it for an argument it does not know, and each inner script refuses that argument", () => {
+test("statechart.mjs prints its help with -h or --help, and each inner script refuses an argument it does not know", () => {
   const help = {
     "statechart.mjs": [[], `Usage: ${FROM_SPEC_USAGE}`],
     "statechart.mjs from-spec": [["from-spec"], `Usage: ${FROM_SPEC_USAGE}`],
@@ -1657,11 +1652,6 @@ test("statechart.mjs prints its help with -h or --help and points at it for an a
       flag,
     );
   for (const [script, args, stderr] of [
-    [
-      "statechart.mjs",
-      ["from-spec", "--nope"],
-      "unknown argument --nope. Run node statechart.mjs from-spec --help for the flags, the output, and the exit codes.\n",
-    ],
     ["chart-to-tla.mjs", ["--nope"], "unknown argument --nope.\n"],
     ["tlc-to-chart.mjs", ["--nope"], "unknown argument --nope.\n"],
     ["compare-charts.mjs", ["--nope"], "unknown argument --nope.\n"],
@@ -3801,7 +3791,6 @@ test(
       dir,
     );
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, /1 bug\(s\), 1 new with the fix/);
     const summary = JSON.parse(readFileSync(join(dir, "summary.json"), "utf8"));
     assert.deepEqual(
       summary.classes.map((c) => [c.n, c.end, c.fix]),
@@ -6164,11 +6153,12 @@ const failingRenames = (() => {
   writeFileSync(join(dir, "rename.c"), failRenames);
   const so = join(dir, "rename.so");
   const cc = spawnSync("cc", ["-shared", "-fPIC", "-o", so, join(dir, "rename.c"), "-ldl"]);
-  return cc.status === 0 ? so : null;
+  // macOS compiles the library but ignores LD_PRELOAD, so no fault is ever injected there.
+  return process.platform === "linux" && cc.status === 0 ? so : null;
 })();
 test(
   "a run whose rename fails after it moves the output folder aside puts the folder back, or says where it is",
-  { skip: needsTlc.skip || (!failingRenames && "cannot compile a rename preload") },
+  { skip: needsTlc.skip || (!failingRenames && "needs Linux and cc to build the LD_PRELOAD rename library") },
   () => {
     const dir = mkdtempSync(join(tmpdir(), "statechart-"));
     writeLamp(dir);
@@ -6204,7 +6194,7 @@ test(
 
 test(
   "a run on a filesystem that cannot rename copies its files into place",
-  { skip: needsTlc.skip || (!failingRenames && "cannot compile a rename preload") },
+  { skip: needsTlc.skip || (!failingRenames && "needs Linux and cc to build the LD_PRELOAD rename library") },
   () => {
     const dir = mkdtempSync(join(tmpdir(), "statechart-"));
     writeLamp(dir);
@@ -6231,7 +6221,7 @@ test(
 
 test(
   "a run that cannot rename replaces a folder that another run makes before its copy, and keeps one that another run makes during its copy",
-  { skip: needsTlc.skip || (!failingRenames && "cannot compile a rename preload") },
+  { skip: needsTlc.skip || (!failingRenames && "needs Linux and cc to build the LD_PRELOAD rename library") },
   () => {
     const dir = mkdtempSync(join(tmpdir(), "statechart-"));
     writeLamp(dir);
@@ -6263,7 +6253,7 @@ test(
 
 test(
   "a run that cannot rename stops when another run removes its folder during its copy and makes an empty one in its place, and keeps that folder",
-  { skip: needsTlc.skip || (!failingRenames && "cannot compile a rename preload") },
+  { skip: needsTlc.skip || (!failingRenames && "needs Linux and cc to build the LD_PRELOAD rename library") },
   () => {
     const dir = mkdtempSync(join(tmpdir(), "statechart-"));
     writeLamp(dir);
@@ -6284,7 +6274,7 @@ test(
 
 test(
   "a run that cannot rename keeps the folder that another run puts in place of its folder as soon as the run makes it",
-  { skip: needsTlc.skip || (!failingRenames && "cannot compile a rename preload") },
+  { skip: needsTlc.skip || (!failingRenames && "needs Linux and cc to build the LD_PRELOAD rename library") },
   () => {
     const dir = mkdtempSync(join(tmpdir(), "statechart-"));
     writeLamp(dir);
@@ -6654,6 +6644,16 @@ exec sleep 20
     rmSync(dir, { recursive: true, force: true });
   },
 );
+
+test("a mapping with a syntax error exits 2 with a message, not a stack trace", needsTlc, () => {
+  const dir = mkdtempSync(join(tmpdir(), "statechart-"));
+  writeLamp(dir);
+  writeFileSync(join(dir, "Lamp.map.mjs"), "export const state = (v => ;\n");
+  const r = node("statechart.mjs", ["from-spec", "Lamp.tla"], dir);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /^Lamp\.map\.mjs: cannot load the mapping: /);
+  assert.doesNotMatch(r.stderr, /\n\s+at /);
+});
 
 test("TLC output that grows past one string stops TLC, and the command exits 2", needsTlc, () => {
   const dir = mkdtempSync(join(tmpdir(), "statechart-"));

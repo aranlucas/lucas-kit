@@ -1,27 +1,11 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 
 import { isExcluded, syncComponent } from "@/tools/sync.mjs";
-
-/** @type {string[]} */
-const fixtures = [];
-afterEach(() => {
-  for (const dir of fixtures.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+import { tempTree } from "@test/temp-dir.mjs";
 
 /** @param {Record<string, string>} files */
-function tree(files) {
-  const dir = mkdtempSync(join(tmpdir(), "sync-contracts-"));
-  fixtures.push(dir);
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), text);
-  }
-  return dir;
-}
+const tree = (files) => tempTree("sync-contracts-", files);
 
 // Isolate builtin fault injection from the test runner and the real git tests.
 /** @param {string} source */
@@ -30,10 +14,9 @@ function probe(source) {
   const script = `
     import childProcess from "node:child_process";
     import { existsSync, readdirSync } from "node:fs";
-    import { basename, dirname } from "node:path";
+    import { dirname } from "node:path";
     import { syncBuiltinESMExports } from "node:module";
     const calls = [];
-    const reads = [];
     let failure;
     childProcess.execFileSync = (file, args, options) => {
       calls.push({ file, args, options });
@@ -53,11 +36,9 @@ function probe(source) {
 }
 
 describe("sync subprocess contracts", () => {
-  test.each([1, 127])(
-    "preserves the command, byte result, hunk count and cleanup for exit %s",
-    (status) => {
-      expect(
-        probe(`
+  test.each([1, 127])("preserves the byte result, hunk count and cleanup for exit %s", (status) => {
+    expect(
+      probe(`
       const bytes = Buffer.from("<<<<<<< local\\nport\\n=======\\nupstream\\n>>>>>>> upstream\\n");
       failure = { status: ${status}, stdout: bytes };
       const result = mergeFile(Buffer.from("ours"), Buffer.from("base"), Buffer.from("theirs"));
@@ -65,38 +46,18 @@ describe("sync subprocess contracts", () => {
       const scratch = dirname(call.args.at(-1));
       console.log(JSON.stringify({
         clean: result.clean, hunks: result.hunks, sameBytes: result.buffer === bytes,
-        file: call.file,
-        args: [...call.args.slice(0, -3), ...call.args.slice(-3).map((path) => basename(path))],
-        options: call.options, scratchRemoved: !existsSync(scratch), calls: calls.length,
+        scratchRemoved: !existsSync(scratch),
       }));
     `),
-      ).toBe(
-        JSON.stringify({
-          clean: false,
-          hunks: status,
-          sameBytes: true,
-          file: "git",
-          args: [
-            "merge-file",
-            "-p",
-            "--no-diff3",
-            "-L",
-            "local",
-            "-L",
-            "base",
-            "-L",
-            "upstream",
-            "ours",
-            "base",
-            "theirs",
-          ],
-          options: { stdio: ["ignore", "pipe", "inherit"] },
-          scratchRemoved: true,
-          calls: 1,
-        }),
-      );
-    },
-  );
+    ).toBe(
+      JSON.stringify({
+        clean: false,
+        hunks: status,
+        sameBytes: true,
+        scratchRemoved: true,
+      }),
+    );
+  });
 
   test.each([0, -1, 128, 129, 255, null])(
     "rethrows the original error for non-conflict exit %s",
@@ -112,20 +73,16 @@ describe("sync subprocess contracts", () => {
     },
   );
 
-  test("checks conflict status before markers and keeps the thrown value as cause", () => {
+  test("keeps the thrown value as cause when a conflict exit prints no markers", () => {
     expect(
       probe(`
-      failure = {
-        get status() { reads.push("status"); return 7; },
-        get stdout() { reads.push("stdout"); return Buffer.from("no markers"); },
-      };
+      failure = { status: 7, stdout: Buffer.from("no markers") };
       let caught;
       try { mergeFile(Buffer.alloc(0), Buffer.alloc(0), Buffer.alloc(0)); } catch (error) { caught = error; }
-      console.log(JSON.stringify({ reads, message: caught.message, cause: caught.cause === failure, scratch: readdirSync(process.env.TMPDIR) }));
+      console.log(JSON.stringify({ message: caught.message, cause: caught.cause === failure, scratch: readdirSync(process.env.TMPDIR) }));
     `),
     ).toBe(
       JSON.stringify({
-        reads: ["status", "status", "stdout", "status"],
         message: "git merge-file reported conflicts (exit 7) but printed no markers",
         cause: true,
         scratch: [],

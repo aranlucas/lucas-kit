@@ -1,26 +1,16 @@
-import { afterEach, describe, expect, test } from "vitest";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "vitest";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runPnpm } from "@/tools/pnpm.mjs";
-
-/** @type {string[]} */
-const directories = [];
-
-afterEach(() => {
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+import { tempDir } from "@test/temp-dir.mjs";
 
 /**
  * An environment whose only pnpm is the given script, if any.
  * @param {string} [script]
  */
 function pnpmEnv(script) {
-  const directory = mkdtempSync(join(tmpdir(), "kit-pnpm-"));
-  directories.push(directory);
+  const directory = tempDir("kit-pnpm-");
   if (script !== undefined) {
     writeFileSync(join(directory, "pnpm"), script);
     chmodSync(join(directory, "pnpm"), 0o755);

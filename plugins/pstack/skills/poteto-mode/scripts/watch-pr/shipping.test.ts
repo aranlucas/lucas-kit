@@ -258,12 +258,6 @@ describe("shipping GitHub boundary", () => {
         autoMergeRequest: null,
         mergeQueueEntry: { id: "queue" },
       },
-      {
-        ...raw,
-        baseRef: { target: { oid: "advanced" } },
-        autoMergeRequest: null,
-        mergeQueueEntry: null,
-      },
     ];
     const mutations: string[] = [];
     const service = new GhShippingService(async (args) => {

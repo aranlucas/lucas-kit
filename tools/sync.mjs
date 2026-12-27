@@ -68,12 +68,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { deriveSkill, loadLeadLines, loadModels } from "./generate.mjs";
 import { walk } from "./validate-skills.mjs";
 
-const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repo = join(import.meta.dirname, "..");
 
 const RULE_FIELDS = new Set(["pattern", "regex", "files", "replacement", "rationale"]);
 
@@ -215,8 +214,7 @@ export function denylistHits(path, text, denylist) {
   const hits = [];
   for (const [i, line] of text.split("\n").entries()) {
     for (const { token, regex, hint } of denylist) {
-      // RegExp(undefined) is empty; null must retain its native coercion.
-      if (token ? line.includes(token) : new RegExp(regex === undefined ? "" : regex).test(line)) {
+      if (token ? line.includes(token) : new RegExp(regex ?? "").test(line)) {
         hits.push(`${path}:${i + 1}: "${token ?? regex}" — ${hint}`);
       }
     }
@@ -473,6 +471,7 @@ const lstatIn = (dir, name) => lstatSync(join(dir, name), { throwIfNoEntry: fals
  * @property {number} excluded
  * @property {Map<string, number>} counts
  * @property {string[]} hits
+ * @property {boolean} blocked
  */
 /**
  * @typedef {object} SyncOptions
@@ -522,6 +521,7 @@ export function syncComponent({
     excluded: 0,
     counts: new Map(),
     hits: [],
+    blocked: false,
   };
   /**
    * @param {string} rel
@@ -694,15 +694,14 @@ export function syncComponent({
     }
   }
 
-  if (
+  report.blocked = Boolean(
     report.hits.length ||
     report.binaryConflicts.length ||
     report.collisions.length ||
     report.undeclared.length ||
-    (atPin && (report.stale.length || report.written.length)) ||
-    dryRun
-  )
-    return report;
+    (atPin && (report.stale.length || report.written.length)),
+  );
+  if (report.blocked || dryRun) return report;
   for (const { rel, kind, write } of outcomes) {
     const localFile = join(localDir, rel);
     if (write) {
@@ -878,13 +877,7 @@ function main() {
       );
       for (const rel of report.undeclared) console.error(`  ${spec.localPath}/${rel}`);
     }
-    if (
-      report.binaryConflicts.length ||
-      report.collisions.length ||
-      report.hits.length ||
-      report.undeclared.length ||
-      (atPin && (report.stale.length || report.written.length))
-    ) {
+    if (report.blocked) {
       process.exitCode = 1;
       return;
     }

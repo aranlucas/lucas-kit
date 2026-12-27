@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { isAbsolute, join, matchesGlob, relative, resolve } from "node:path";
+import { join, matchesGlob, relative, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { frontmatter, type Settings } from "./config.ts";
@@ -50,9 +50,7 @@ export function registerPathSkills(
     if (!FILE_TOOLS.has(event.toolName) || event.isError) return;
     const raw = event.input.path;
     if (typeof raw !== "string") return;
-    const rel = relative(ctx.cwd, isAbsolute(raw) ? raw : resolve(ctx.cwd, raw))
-      .split("\\")
-      .join("/");
+    const rel = relative(ctx.cwd, resolve(ctx.cwd, raw)).split("\\").join("/");
     const skill = skills.find(
       (s) => !noted.has(s.name) && s.globs.some((g) => matchesGlob(rel, g)),
     );

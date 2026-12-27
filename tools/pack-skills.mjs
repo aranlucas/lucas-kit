@@ -26,6 +26,10 @@ import { SKILL_NOTICES } from "./plugin.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const notices = Object.keys(SKILL_NOTICES);
+const packagedAgents = [
+  "thermo-nuclear-review-subagent.md",
+  "thermo-nuclear-code-quality-review-subagent.md",
+];
 
 // Only name and version drive packaging. Preserve optional metadata verbatim.
 const packageMetadata = Type.Object({
@@ -64,6 +68,20 @@ function validateSkillMetadata(source) {
   }
 }
 
+// Skills resolve these from the plugin root: setup-pstack's checker reads models.json three
+// directories above its script, and the thermos briefs read their reviewer definitions from agents/.
+/**
+ * @param {string} root
+ * @param {string} staging
+ */
+function copyPluginRootFiles(root, staging) {
+  const plugin = join(root, "plugins/pstack");
+  cpSync(join(plugin, "models.json"), join(staging, "models.json"));
+  for (const agent of packagedAgents) {
+    cpSync(join(plugin, "agents", agent), join(staging, "agents", agent));
+  }
+}
+
 /**
  * Stage and pack the skill tree, preserving its bundled lockfiles and executables.
  * Temporary staging is removed on success or failure; the source tree is untouched.
@@ -93,6 +111,7 @@ export function packSkills(root = repoRoot, destination = join(root, "dist")) {
         path !== cliBuild && !["node_modules", ".git", ".DS_Store"].includes(basename(path)),
     });
     for (const file of notices) cpSync(join(root, file), join(staging, file));
+    copyPluginRootFiles(root, staging);
     // pnpm preserves executable resources only when the manifest lists them.
     const executableFiles = walk(join(staging, "skills"))
       .filter((file) => statSync(file).mode & 0o111)
@@ -112,7 +131,7 @@ export function packSkills(root = repoRoot, destination = join(root, "dist")) {
           packageManager,
           engines,
           publishConfig: { access: "public", executableFiles },
-          files: ["skills", "README.md", ...notices],
+          files: ["skills", "agents", "models.json", "README.md", ...notices],
         },
         null,
         2,

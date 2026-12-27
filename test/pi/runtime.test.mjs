@@ -1,25 +1,23 @@
 // CLI regressions against installed Pi, with no model calls or credentials.
 import { describe, expect, test } from "vitest";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { AgentRunner } from "@/plugins/pstack/pi/agents.ts";
 import { findPiPackage } from "@/tools/pi-package.mjs";
-import { useWorld } from "@test/pi/harness.mjs";
+import { gitRepo, setup } from "@test/pi/harness.mjs";
 
 const piDir = findPiPackage();
 const noNode = spawnSync("node", ["--version"]).status !== 0;
-const setup = useWorld();
-if (process.env.PSTACK_PI_REQUIRE_RUNTIME === "1" && (!piDir || noNode)) throw new Error("The Pi runtime tests require an installed Pi package and node.");
+if (!piDir || noNode) throw new Error("The Pi runtime tests require an installed Pi package and node.");
 
-describe.skipIf(!piDir || noNode)("installed Pi child startup", () => {
+describe("installed Pi child startup", () => {
   for (const [isolation, installed] of [[undefined, false], ["worktree", false], ["worktree", true]]) {
     test(`loads pstack once, isolation=${isolation}, globally installed=${installed}`, async () => {
       const { w, pi, ctx } = setup({ ctx: { model: null } });
       if (installed) writeFileSync(join(w.agentDir, "settings.json"), JSON.stringify({ packages: [join(import.meta.dirname, "../..")] }));
-      execFileSync("git", ["init", "-b", "main", w.cwd], { stdio: "ignore" });
-      execFileSync("git", ["-C", w.cwd, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "base"], { stdio: "ignore" });
+      gitRepo(w.cwd);
       // Isolate Pi's configuration without modifying the test runner's environment.
       const config = join(w.agentDir, "environment.mjs");
       writeFileSync(config, `process.env.PI_CODING_AGENT_DIR = ${JSON.stringify(w.agentDir)};`);

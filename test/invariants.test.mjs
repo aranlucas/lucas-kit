@@ -2,13 +2,13 @@
 // that quietly matches nothing looks identical to a pass, and that already
 // happened once (the 0.9.10 quad check hunted a retired slug for a whole
 // release), so every check gets a fixture that must trip it.
-import { afterEach, describe, expect, test } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { agentSkills, pluginAgentPaths, validatePluginLayout } from "@/tools/generate.mjs";
+import { tempDir } from "@test/temp-dir.mjs";
 
 const shippedAgents = pluginAgentPaths(fileURLToPath(new URL("../plugins/pstack", import.meta.url))).map((p) =>
   basename(p, ".md"),
@@ -27,14 +27,8 @@ function agent(root, name) {
   writeFileSync(join(root, "agents", `${name}.md`), `---\nname: ${name}\ndescription: fixture\n---\n`);
 }
 
-const fixtures = [];
-afterEach(() => {
-  for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function plugin(mutate = () => {}) {
-  const root = mkdtempSync(join(tmpdir(), "invariants-"));
-  fixtures.push(root);
+  const root = tempDir("invariants-");
   skill(root, "good", "");
   skill(root, "principle-good", "user-invocable: false\n");
   mutate(root);
@@ -62,17 +56,8 @@ describe("static plugin invariants", () => {
     expect(() => check(root)).toThrow(/principle-visible\/SKILL\.md: principle leaves carry user-invocable: false/);
   });
 
-  test("a skill dispatching a plugin agent by its bare name fails and names the site", () => {
-    const root = plugin((r) => {
-      agent(r, "poteto-agent");
-      skill(r, "caller", "", 'Spawn with `subagent_type: "poteto-agent"`.\n');
-    });
-    expect(() => check(root)).toThrow(
-      'skills/caller/SKILL.md:6: subagent_type: "poteto-agent" (use "pstack:poteto-agent")',
-    );
-  });
-
   test.each([
+    '`subagent_type: "poteto-agent"`',
     "subagent_type: poteto-agent",
     "subagent_type: 'poteto-agent'",
     "subagent_type: `poteto-agent`",

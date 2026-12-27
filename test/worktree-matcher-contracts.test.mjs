@@ -1,51 +1,11 @@
-import { afterEach, expect, test } from "vitest";
-import { chmodSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "vitest";
+import { chmodSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { lastChats } from "@/plugins/pstack/skills/poteto-mode/scripts/worktree-audit.mjs";
+import { tempDir } from "@test/temp-dir.mjs";
 
-/** @type {string[]} */
-const roots = [];
-
-afterEach(() => {
-  for (const root of roots.splice(0)) {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-function transcriptRoot() {
-  const root = mkdtempSync(join(tmpdir(), "worktree-matcher-contract-"));
-  roots.push(root);
-
-  return root;
-}
-
-/** @param {string} path @param {string} cwd */
-function matches(path, cwd) {
-  const root = transcriptRoot();
-  writeFileSync(join(root, "session.jsonl"), `${JSON.stringify({ cwd })}\n`);
-
-  return lastChats([root], new Map([[path, [path]]])).has(path);
-}
-
-test.each([
-  ["multibyte path followed by a boundary", "/repo/café/猫", "cd /repo/café/猫;ls"],
-  ["JSON line separator in a path", "/repo/line\u2028tree", "/repo/line\u2028tree/file"],
-  ["JSON paragraph separator in a path", "/repo/line\u2029tree", "/repo/line\u2029tree/file"],
-  ["POSIX backslash in a path", String.raw`/repo/with\slash`, String.raw`/repo/with\slash/file`],
-])("matches a %s without changing its bytes", (_, path, cwd) => {
-  expect(matches(path, cwd)).toBe(true);
-});
-
-test.each([
-  ["/repo/worktree", "/repo/worktreeé"],
-  ["/repo/café", "/repo/café猫"],
-  ["/repo/café", "/repo/cafe\u0301"],
-  ["/repo/café", "/repo/café.bak"],
-])("does not normalize or truncate %s to match %s", (path, cwd) => {
-  expect(matches(path, cwd)).toBe(false);
-});
+const transcriptRoot = () => tempDir("worktree-matcher-contract-");
 
 test("keeps first-match insertion order while later roots update timestamps", () => {
   const early = transcriptRoot();

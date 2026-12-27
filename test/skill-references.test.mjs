@@ -1,7 +1,7 @@
 // Skills name each other in prose, not links: "the **how** skill", "the
 // **laziness-protocol** principle skill", "(**principle-x**)" in poteto-mode's
-// index, and "`/name`" slash forms. Nothing resolved them until now, so a
-// renamed directory left dangling references no tool could see.
+// index, and "`/name`" slash forms. A renamed directory would leave these
+// references dangling.
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";

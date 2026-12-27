@@ -1,35 +1,25 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const repo = fileURLToPath(new URL("..", import.meta.url));
-/** @type {string[]} */
-const directories = [];
+import { tempDir } from "@test/temp-dir.mjs";
 
-afterEach(() => {
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+const repo = fileURLToPath(new URL("..", import.meta.url));
 
 // Copy the tools so relative imports still resolve with --preserve-symlinks-main.
 // Every command runs against disposable data, including its failure paths.
 function fixture() {
-  const directory = realpathSync(mkdtempSync(join(tmpdir(), "kit-cli # ü-")));
-  directories.push(directory);
+  const directory = realpathSync(tempDir("kit-cli # ü-"));
   cpSync(join(repo, "tools"), join(directory, "tools"), { recursive: true });
   symlinkSync(join(repo, "node_modules"), join(directory, "node_modules"), "dir");
   writeFileSync(join(directory, "package.json"), '{"type":"module"}');
@@ -43,38 +33,28 @@ const tools = [
 ];
 
 describe.each(tools)("$file main-module controls", ({ file, args }) => {
-  test.each([
-    "absolute",
-    "relative",
-    "file symlink",
-    "directory symlink",
-    "preserved main symlink",
-  ])("executes through %s with encoded path characters", (mode) => {
-    const directory = fixture();
-    let entry = join(directory, "tools", file);
-    const flags = [];
-    if (mode === "relative") entry = join("tools", file);
-    if (mode === "directory symlink") {
-      symlinkSync(join(directory, "tools"), join(directory, "tools-alias"), "dir");
-      entry = join(directory, "tools-alias", file);
-    }
-    if (mode === "file symlink" || mode === "preserved main symlink") {
-      const link = `main # ü-${file}`;
-      symlinkSync(join(directory, "tools", file), join(directory, "tools", link), "file");
-      entry = join("tools", link);
-      if (mode === "preserved main symlink") flags.push("--preserve-symlinks-main");
-    }
+  test.each(["absolute", "relative", "directory symlink"])(
+    "executes through %s with encoded path characters",
+    (mode) => {
+      const directory = fixture();
+      let entry = join(directory, "tools", file);
+      if (mode === "relative") entry = join("tools", file);
+      if (mode === "directory symlink") {
+        symlinkSync(join(directory, "tools"), join(directory, "tools-alias"), "dir");
+        entry = join(directory, "tools-alias", file);
+      }
 
-    const result = spawnSync(process.execPath, [...flags, entry, ...args], {
-      cwd: directory,
-      encoding: "utf8",
-    });
+      const result = spawnSync(process.execPath, [entry, ...args], {
+        cwd: directory,
+        encoding: "utf8",
+      });
 
-    expect(result.error).toBeUndefined();
-    expect(result.status).toBe(2);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(`usage: node tools/${file}`);
-  });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(`usage: node tools/${file}`);
+    },
+  );
 
   test.each(["absent", "unrelated", "missing", "imported module"])(
     "import stays inert when argv names %s",
