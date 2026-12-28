@@ -9,6 +9,22 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 /** @type {ReadonlySet<string>} */
 export const SKIPPED_DIRS = new Set([".git", "node_modules"]);
 
+const cliBuild = join("poteto-mode", "scripts", "dist");
+
+/**
+ * Keep local link validation and archive staging on the same exclusion rules.
+ * @param {string} root
+ * @param {string} path
+ */
+export function excludedFromArchive(root, path) {
+  const rel = relative(root, path);
+  return (
+    rel === cliBuild ||
+    rel.startsWith(`${cliBuild}${sep}`) ||
+    rel.split(sep).some((part) => SKIPPED_DIRS.has(part) || part === ".DS_Store")
+  );
+}
+
 /**
  * @param {string} dir
  * @returns {readonly string[]}
@@ -160,11 +176,15 @@ function localTargetProblem(target, file, root, realRoot) {
     return "escapes skills tree";
   }
   if (!existsSync(resolved)) return "missing";
-  if (!pathIsInside(realRoot, realpathSync(resolved))) return "escapes skills tree through symlink";
+  const realPath = realpathSync(resolved);
+  if (!pathIsInside(realRoot, realPath)) return "escapes skills tree through symlink";
+  if (excludedFromArchive(root, resolved) || excludedFromArchive(realRoot, realPath)) {
+    return "excluded from skills archive";
+  }
 }
 
 /**
- * Reject missing, malformed or escaping local Markdown destinations.
+ * Reject missing, malformed, excluded or escaping local Markdown destinations.
  * Remote schemes, anchors and query-only links are ignored. File URLs are rejected.
  * Diagnostics follow sorted file order, with inline links before reference links.
  * Filesystem read errors propagate immediately, before accumulated diagnostics.
