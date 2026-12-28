@@ -20,7 +20,12 @@ import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { parse } from "yaml";
-import { validateProsePaths, validateSkillsTree, walk } from "./validate-skills.mjs";
+import {
+  excludedFromArchive,
+  validateProsePaths,
+  validateSkillsTree,
+  walk,
+} from "./validate-skills.mjs";
 import { runPnpm } from "./pnpm.mjs";
 import { SKILL_NOTICES } from "./plugin.mjs";
 
@@ -104,11 +109,9 @@ export function packSkills(root = repoRoot, destination = join(root, "dist")) {
   const output = resolve(destination);
   const staging = mkdtempSync(join(tmpdir(), "lucas-kit-skills-"));
   try {
-    const cliBuild = join(source, "poteto-mode", "scripts", "dist");
     cpSync(source, join(staging, "skills"), {
       recursive: true,
-      filter: (path) =>
-        path !== cliBuild && !["node_modules", ".git", ".DS_Store"].includes(basename(path)),
+      filter: (path) => !excludedFromArchive(source, path),
     });
     for (const file of notices) cpSync(join(root, file), join(staging, file));
     copyPluginRootFiles(root, staging);

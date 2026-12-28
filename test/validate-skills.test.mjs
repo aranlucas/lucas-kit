@@ -245,6 +245,42 @@ describe("local Markdown destinations", () => {
     });
   });
 
+  test("links to existing files excluded from the archive fail even through aliases", () => {
+    withTree((_, root) => {
+      writeTree(root, [
+        ["example/node_modules/lib/guide.md", "# Dependency"],
+        [".git/config", "fixture"],
+        ["poteto-mode/scripts/dist/tool.js", "fixture"],
+        ["example/dist/guide.md", "# Included"],
+        ["example/node_modules-extra/guide.md", "# Included"],
+        [
+          "example/SKILL.md",
+          [
+            "[dependency](node%5Fmodules/lib/guide.md#intro)",
+            "[config](../.git/config)",
+            "[build](../poteto-mode/scripts/dist/tool.js)",
+            "[alias](alias)",
+            "[included](dist/guide.md)",
+            "[similar](node_modules-extra/guide.md)",
+          ].join("\n"),
+        ],
+      ]);
+      symlinkSync(join(root, ".git/config"), join(root, "example/alias"));
+      const file = join("example", "SKILL.md");
+      expect(() => validateSkillsTree(root)).toThrow(
+        new Error(
+          [
+            "invalid local markdown links:",
+            `${file} -> node%5Fmodules/lib/guide.md#intro (excluded from skills archive)`,
+            `${file} -> ../.git/config (excluded from skills archive)`,
+            `${file} -> ../poteto-mode/scripts/dist/tool.js (excluded from skills archive)`,
+            `${file} -> alias (excluded from skills archive)`,
+          ].join("\n"),
+        ),
+      );
+    });
+  });
+
   test("a symlinked root and links to files inside its real root are accepted", () => {
     withTree((parent, root) => {
       writeTree(root, [
