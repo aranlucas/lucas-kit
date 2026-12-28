@@ -152,6 +152,22 @@ function isNonLocalTarget(target) {
 }
 
 /**
+ * Check an in-tree path and its symlink destination against the installed archive.
+ * @param {string} resolved
+ * @param {string} root
+ * @param {string} realRoot
+ * @returns {string | undefined}
+ */
+function archiveTargetProblem(resolved, root, realRoot) {
+  if (!existsSync(resolved)) return "missing";
+  const realPath = realpathSync(resolved);
+  if (!pathIsInside(realRoot, realPath)) return "escapes skills tree through symlink";
+  if (excludedFromArchive(root, resolved) || excludedFromArchive(realRoot, realPath)) {
+    return "excluded from skills archive";
+  }
+}
+
+/**
  * Return the first path problem, preserving the lexical-before-realpath checks.
  * @param {string} target
  * @param {string} file
@@ -175,12 +191,7 @@ function localTargetProblem(target, file, root, realRoot) {
   if (/^file:/i.test(target) || isAbsolute(path) || !pathIsInside(root, resolved)) {
     return "escapes skills tree";
   }
-  if (!existsSync(resolved)) return "missing";
-  const realPath = realpathSync(resolved);
-  if (!pathIsInside(realRoot, realPath)) return "escapes skills tree through symlink";
-  if (excludedFromArchive(root, resolved) || excludedFromArchive(realRoot, realPath)) {
-    return "excluded from skills archive";
-  }
+  return archiveTargetProblem(resolved, root, realRoot);
 }
 
 /**
