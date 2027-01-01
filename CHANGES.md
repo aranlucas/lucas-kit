@@ -2,6 +2,16 @@
 
 This file is the release changelog, with one entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## [1.0.23](https://github.com/aranlucas/lucas-kit/compare/v1.0.22...v1.0.23) (2027-01-01)
+
+
+### Bug Fixes
+
+* keep untracked agent work and read multi-line commands correctly ([#79](https://github.com/aranlucas/lucas-kit/issues/79)) ([f2ba200](https://github.com/aranlucas/lucas-kit/commit/f2ba200297f5cb401e253b018401e8c49877b9f6))
+* preserve local work during cleanup and clarify merge authority ([#71](https://github.com/aranlucas/lucas-kit/issues/71)) ([64dbb4e](https://github.com/aranlucas/lucas-kit/commit/64dbb4e580a3f671e491e6a89ddabb20205fc4eb))
+* reject skill links to files excluded from the archive ([#73](https://github.com/aranlucas/lucas-kit/issues/73)) ([723a852](https://github.com/aranlucas/lucas-kit/commit/723a8526f38e8dfbbb30be0f0213456fc3274e25))
+* separate archive checks from link parsing ([#74](https://github.com/aranlucas/lucas-kit/issues/74)) ([8b75b6c](https://github.com/aranlucas/lucas-kit/commit/8b75b6c4ca72bf97bb4aaaede21b605bfe7435c0))
+
 ## [1.0.22](https://github.com/aranlucas/lucas-kit/compare/v1.0.21...v1.0.22) (2026-12-25)
 
 
