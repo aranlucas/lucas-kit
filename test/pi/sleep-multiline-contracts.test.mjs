@@ -12,6 +12,9 @@ test.each([
   'echo "$( (ls) )\n"; sleep 30',
   'echo "$(ls))\n"; sleep 30',
   "cat <<A <<B\na\nA\nit's\nB\nsleep 30",
+  'cat <<EOF "a\nb"\nbody\nEOF\nsleep 30',
+  "echo a;# don't\nsleep 30",
+  "(# don't\nsleep 30\n)",
 ])("a wait after a multi-line string or heredoc blocks: %j", (command) => {
   expect(isForegroundWait(command)).toBe(true);
 });

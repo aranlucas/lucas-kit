@@ -82,7 +82,7 @@ function scanLine(line: string, { open, terminators }: ShellState): string {
       i++;
     } else if (c === '"') open.push(c);
     else if (c === "'") open.push(line[i - 1] === "$" ? "$" : c);
-    else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) break;
+    else if (c === "#" && (i === 0 || /[\s;&|(]/.test(line[i - 1]))) break;
     else if (c === "<" && line[i + 1] === "<") {
       const hereString = line[i + 2] === "<";
       keep(hereString ? "<<<" : "<<");
@@ -112,7 +112,9 @@ function shellText(command: string): string {
   const kept: string[] = [];
   const state: ShellState = { open: [], terminators: [] };
   for (const line of command.split("\n")) {
-    if (state.terminators.length) {
+    // A body starts after the line that closes a quote opened beside its `<<`.
+    const inQuote = (state.open.at(-1) ?? "(") !== "(";
+    if (state.terminators.length && !inQuote) {
       if (line.trim() === state.terminators[0]) state.terminators.shift();
       continue;
     }
