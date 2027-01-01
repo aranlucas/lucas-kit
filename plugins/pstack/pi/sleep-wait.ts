@@ -33,89 +33,92 @@ function sleepSeconds(arg: string): number {
   }, 0);
 }
 
-// One line with its quoted strings replaced by "" and a comment cut off, in a
-// single left-to-right pass. An unterminated quote drops the rest of the line.
-function stripQuotesAndComment(line: string): string {
+// Sticky, so each `<<` reads its delimiter without copying the rest of the line.
+const DELIMITER = /-?\s*(?:"([^"]+)"|'([^']+)'|((?:\\.|[^\s;|&<>()"'\\])+))/y;
+
+// The delimiter of a heredoc whose `<<` ends at `at`, or undefined. It may be
+// quoted, backslash-escaped, or hyphenated. An all-digit word is read as a
+// shift, which can only leave a body scanned, and that errs toward blocking.
+function heredocDelimiter(line: string, at: number): string | undefined {
+  DELIMITER.lastIndex = at;
+  const m = DELIMITER.exec(line);
+  const word = m?.[1] ?? m?.[2] ?? m?.[3]?.replaceAll(/\\(.)/g, "$1");
+  return word === undefined || /^\d+$/.test(word) ? undefined : word;
+}
+
+// What is open where a line starts, innermost last: a quote (`$` for $'...'), or
+// a parenthesis of a substitution inside double quotes. And the delimiters of
+// the heredocs whose bodies follow. scanLine updates both.
+interface ShellState {
+  open: string[];
+  terminators: string[];
+}
+
+// One line with its comment removed and each quoted string replaced by "". A
+// `<<` inside quotes, a comment, a here-string (`<<<`), or arithmetic
+// (`$((1<<3))`) opens no heredoc, but one inside a quoted "$(...)" does.
+function scanLine(line: string, { open, terminators }: ShellState): string {
   let out = "";
-  let quote: string | undefined;
+  // Parentheses open since a `((`, which starts arithmetic.
+  let arithmetic = 0;
+  const keep = (text: string) => {
+    if (!open.length) out += text;
+  };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) {
-        quote = undefined;
-        out += '""';
+    const quote = open.at(-1);
+    if (quote !== undefined && quote !== "(") {
+      if (c === "\\" && quote !== "'") i++;
+      else if (c === (quote === "$" ? "'" : quote)) {
+        open.pop();
+        keep('""');
+      } else if (quote === '"' && c === "$" && line[i + 1] === "(") {
+        open.push("(");
+        if (line[i + 2] === "(") arithmetic++;
+        i++;
       }
     } else if (c === "\\") {
-      out += c + (line[i + 1] ?? "");
+      keep(c + (line[i + 1] ?? ""));
       i++;
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) break;
-    else out += c;
+    } else if (c === '"') open.push(c);
+    else if (c === "'") open.push(line[i - 1] === "$" ? "$" : c);
+    else if (c === "#" && (i === 0 || /[\s;&|(]/.test(line[i - 1]))) break;
+    else if (c === "<" && line[i + 1] === "<") {
+      const hereString = line[i + 2] === "<";
+      keep(hereString ? "<<<" : "<<");
+      i += hereString ? 2 : 1;
+      if (hereString || arithmetic > 0) continue;
+      const delimiter = heredocDelimiter(line, i + 1);
+      if (delimiter !== undefined) terminators.push(delimiter);
+    } else {
+      keep(c);
+      if (c === "(") {
+        if (quote) open.push(c);
+        if (arithmetic > 0 || line[i + 1] === "(") arithmetic++;
+      } else if (c === ")") {
+        if (quote) open.pop();
+        if (arithmetic > 0) arithmetic--;
+      }
+    }
   }
   return out;
 }
 
-// Sticky, so each `<<` reads its delimiter without copying the rest of the line.
-const DELIMITER = /-?\s*(?:"([^"]+)"|'([^']+)'|((?:\\.|[^\s;|&<>()"'\\])+))/y;
-
-// The delimiter of the heredoc a line opens, or undefined. Walks the raw line
-// so a `<<` inside quotes, a comment, a here-string (`<<<`), or arithmetic
-// (`$((1<<3))`) opens nothing. The delimiter may be quoted, backslash-escaped,
-// or hyphenated. An all-digit word is read as a shift, which can only leave a
-// body scanned, and that errs toward blocking.
-function heredocTerminator(line: string): string | undefined {
-  let quote: string | undefined;
-  let arithmetic = 0;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = undefined;
-    } else if (c === "\\") i++;
-    else if (c === '"' || c === "'") quote = c;
-    else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) return undefined;
-    else if (c === "(" && line[i + 1] === "(") {
-      arithmetic++;
-      i++;
-    } else if (c === ")" && line[i + 1] === ")" && arithmetic > 0) {
-      arithmetic--;
-      i++;
-    } else if (c === "<" && line[i + 1] === "<") {
-      if (line[i + 2] === "<") {
-        i += 2;
-        continue;
-      }
-      if (arithmetic > 0) {
-        i++;
-        continue;
-      }
-      DELIMITER.lastIndex = i + 2;
-      const m = DELIMITER.exec(line);
-      const word = m?.[1] ?? m?.[2] ?? m?.[3]?.replaceAll(/\\(.)/g, "$1");
-      if (word === undefined || /^\d+$/.test(word)) {
-        i++;
-        continue;
-      }
-      return word;
-    }
-  }
-  return undefined;
-}
-
 // The command text the shell would run: heredoc bodies, quoted strings, and
-// comments removed, one pass over the lines so the cost stays linear. The
-// line that opens a heredoc is kept, since commands can follow the `<<`.
+// comments removed, one pass over the lines so the cost stays linear. Quotes
+// carry over line ends, and an unterminated one drops the rest. The line that
+// opens a heredoc is kept, since commands can follow the `<<`.
 function shellText(command: string): string {
   const kept: string[] = [];
-  let terminator: string | undefined;
+  const state: ShellState = { open: [], terminators: [] };
   for (const line of command.split("\n")) {
-    if (terminator !== undefined) {
-      if (line.trim() === terminator) terminator = undefined;
+    // A body starts after the line that closes a quote opened beside its `<<`.
+    const inQuote = (state.open.at(-1) ?? "(") !== "(";
+    if (state.terminators.length && !inQuote) {
+      if (line.trim() === state.terminators[0]) state.terminators.shift();
       continue;
     }
-    kept.push(stripQuotesAndComment(line));
-    terminator = heredocTerminator(line);
+    kept.push(scanLine(line, state));
   }
   return kept.join("\n");
 }

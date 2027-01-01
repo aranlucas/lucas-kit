@@ -457,10 +457,8 @@ function auditWorktree({ path, locked }, { repo, trunk, fetched, prs, chats, now
   );
   const ancestry = bind(head, (sha) => probe(() => isAncestor(repo, sha, trunk)));
   const dirty = probe(() => dirtyState(path));
-  const branch = probe(() => {
-    const name = git(path, "rev-parse", "--abbrev-ref", "HEAD");
-    return name === "HEAD" ? null : name;
-  });
+  // `rev-parse --abbrev-ref` prints heads/<name> when a tag shares the branch's name.
+  const branch = probe(() => git(path, "branch", "--show-current") || null);
   const remote = bind(branch, (/** @type {string | null} */ name) =>
     name === null ? known("detached") : probe(() => remoteState(path, name, head.value)),
   );
